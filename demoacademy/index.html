@@ -169,6 +169,7 @@
         const SAVED_FIREBASE_KEY = 'apex_saved_firebase_config';
         const BRANDING_CACHE_KEY = 'apex_branding_cache';
         const FB_DISCONNECTED_KEY = 'apex_fb_disconnected';
+        const LAST_ACTIVITY_KEY = 'apex_last_activity_at';
 
         let fbApp = null, fbDb = null, fbUnsubscribe = null, fbSubUnsubs = [], isApplyingRemoteUpdate = false;
 
@@ -1059,6 +1060,14 @@
             const appEl = document.getElementById('app-shell');
             if (!loginEl || !appEl) return;
             if (state.isAuthenticated) {
+                if (state.autoLogoutEnabled !== false) {
+                    const savedLast = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
+                    const mins = Math.max(1, Number(state.autoLogoutMinutes || 30));
+                    if (savedLast > 0 && Date.now() - savedLast >= mins * 60 * 1000) {
+                        handleLogout(`Logged out automatically after ${mins} minute(s) of inactivity.`);
+                        return;
+                    }
+                }
                 loginEl.classList.add('hidden');
                 loginEl.style.display = 'none';
                 appEl.classList.remove('hidden');
@@ -1167,7 +1176,7 @@
             const cMode = state.contactFieldMode || 'mobile';
             const showPhoneInput = cMode === 'mobile' || cMode === 'both';
             const showEmailInput = cMode === 'email' || cMode === 'both';
-            openModal(`<div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"><h3 class="font-bold text-slate-900">Add & Enroll ${sLabel}</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="handleAddStudent(event)" class="p-6 space-y-3 text-xs"><div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">${sLabel} ID <span class="text-rose-500">*</span></label><input required id="add-student-id-input" name="id" type="text" value="${getNextStudentId()}" oninput="validateStudentIdLive(this, '', 'add-student-id-error', 'add-student-submit-btn')" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono"><p id="add-student-id-error" class="hidden text-[11px] font-semibold text-rose-600 mt-1">It's already exists</p></div><div><label class="block font-semibold text-slate-700 mb-1">${rLabel}</label><input name="rollNo" type="text" placeholder="e.g. 1" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono"></div><div><label class="block font-semibold text-slate-700 mb-1">Full Name *</label><input required name="name" type="text" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">Father's Name</label><input name="fatherName" type="text" placeholder="Enter father's name" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>${showPhoneInput ? `<div><label class="block font-semibold text-slate-700 mb-1">Phone *</label><input required name="phone" type="text" placeholder="e.g. 9876543210" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>` : ''}${showEmailInput ? `<div><label class="block font-semibold text-slate-700 mb-1">Email ID *</label><input required name="email" type="email" placeholder="e.g. student@example.com" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>` : ''}</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">${cLabel} *</label><select name="className" onchange="updateBatchDropdownForClass(this, 'add-student-batch-select')" class="w-full px-3 py-2 border border-slate-200 rounded-xl">${state.classes.map(c => `<option value="${c.name}">${c.name}</option>`).join('')}</select></div><div><label class="block font-semibold text-slate-700 mb-1">${gLabel} *</label><select id="add-student-batch-select" name="batchName" class="w-full px-3 py-2 border border-slate-200 rounded-xl">${getBatchOptionsForClass(defaultClass)}</select></div></div><div><label class="block font-semibold text-slate-700 mb-1">Enrollment Date *</label><input required name="joinedDate" type="date" value="${new Date().toISOString().slice(0, 10)}" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div><label class="block font-semibold text-slate-700 mb-1">Address</label><input name="address" type="text" placeholder="Full residential address" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button id="add-student-submit-btn" type="submit" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-semibold">Enroll ${sLabel}</button></div></form>`, 'max-w-2xl');
+            openModal(`<div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"><h3 class="font-bold text-slate-900">Add & Enroll ${sLabel}</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="handleAddStudent(event)" class="p-6 space-y-3 text-xs"><div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">${sLabel} ID <span class="text-rose-500">*</span></label><input required id="add-student-id-input" name="id" type="text" value="${getNextStudentId()}" oninput="validateStudentIdLive(this, '', 'add-student-id-error', 'add-student-submit-btn')" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono"><p id="add-student-id-error" class="hidden text-[11px] font-semibold text-rose-600 mt-1">It's already exists</p></div><div><label class="block font-semibold text-slate-700 mb-1">${rLabel}</label><input name="rollNo" type="text" placeholder="e.g. 1" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono"></div><div><label class="block font-semibold text-slate-700 mb-1">Full Name *</label><input required name="name" type="text" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">Father's Name</label><input name="fatherName" type="text" placeholder="Enter father's name" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>${showPhoneInput ? `<div><label class="block font-semibold text-slate-700 mb-1">Phone *</label><input required name="phone" type="text" placeholder="e.g. 9876543210" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>` : ''}${showEmailInput ? `<div><label class="block font-semibold text-slate-700 mb-1">Email ID *</label><input required name="email" type="email" placeholder="e.g. student@example.com" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>` : ''}</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">${cLabel} *</label><select name="className" onchange="updateBatchDropdownForClass(this, 'add-student-batch-select')" class="w-full px-3 py-2 border border-slate-200 rounded-xl">${state.classes.map(c => `<option value="${c.name}">${c.name}</option>`).join('')}</select></div><div><label class="block font-semibold text-slate-700 mb-1">${gLabel} *</label><select id="add-student-batch-select" name="batchName" class="w-full px-3 py-2 border border-slate-200 rounded-xl">${getBatchOptionsForClass(defaultClass)}</select></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">Enrollment Date *</label><input required name="joinedDate" type="date" value="${new Date().toISOString().slice(0, 10)}" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div><label class="block font-semibold text-slate-700 mb-1">Status *</label><select name="status" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white"><option value="Active" selected>Active</option><option value="Inactive">Inactive (Left)</option></select></div></div><div><label class="block font-semibold text-slate-700 mb-1">Address</label><input name="address" type="text" placeholder="Full residential address" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button id="add-student-submit-btn" type="submit" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-semibold">Enroll ${sLabel}</button></div></form>`, 'max-w-2xl');
         }
         function validateStudentIdLive(inputEl, currentId, errorElId, submitBtnId) {
             const val = String((inputEl && inputEl.value) || '').trim().toLowerCase();
@@ -1193,6 +1202,10 @@
         }
         function handleAddStudent(e) {
             e.preventDefault(); const fd = new FormData(e.target); const id = (fd.get('id') || '').trim() || getNextStudentId();
+            if ((fd.get('status') || 'Active') !== 'Active') {
+                showToast(`Please set status to Active before enrolling a new ${getStudentLabel(false).toLowerCase()}.`, 'error');
+                return;
+            }
             if (state.students.some(s => String(s.id).toLowerCase() === id.toLowerCase())) {
                 validateStudentIdLive(document.getElementById('add-student-id-input'), '', 'add-student-id-error', 'add-student-submit-btn');
                 return;
@@ -1200,7 +1213,7 @@
             const cls = state.classes.find(c => c.name === fd.get('className'));
             const totalFee = cls ? Number(cls.tuitionFee) + Number(cls.registrationFee) - Number(cls.defaultDiscount || 0) : 0;
             const joinedDate = formatDateOnly(fd.get('joinedDate')) || new Date().toISOString().slice(0, 10);
-            state.students.unshift({ id, rollNo: (fd.get('rollNo') || '').trim(), name: fd.get('name').trim(), fatherName: (fd.get('fatherName') || '').trim(), phone: (fd.get('phone') || '').trim(), email: (fd.get('email') || '').trim(), address: (fd.get('address') || '').trim(), className: fd.get('className'), batchName: fd.get('batchName'), status: 'Active', totalFee, paidFee: 0, joinedDate, nextDueDate: getEndOfMonthDate(joinedDate) });
+            state.students.unshift({ id, rollNo: (fd.get('rollNo') || '').trim(), name: fd.get('name').trim(), fatherName: (fd.get('fatherName') || '').trim(), phone: (fd.get('phone') || '').trim(), email: (fd.get('email') || '').trim(), address: (fd.get('address') || '').trim(), className: fd.get('className'), batchName: fd.get('batchName'), status: fd.get('status') || 'Active', totalFee, paidFee: 0, joinedDate, nextDueDate: getEndOfMonthDate(joinedDate) });
             saveState(); closeModal(); renderAll(); showToast(`${getStudentLabel(false)} added and enrolled.`);
         }
         function openEditStudentModal(studentId) {
@@ -1386,6 +1399,7 @@
                 try { firebase.auth(fbApp).signOut(); } catch {}
             }
             stopAutoLogoutTimer();
+            try { localStorage.removeItem(LAST_ACTIVITY_KEY); } catch {}
             state.isAuthenticated = false;
             state.loggedInUserId = '';
             try {
@@ -1429,7 +1443,11 @@
             state.loggedInUserId = user.id;
             state.currentRole = user.role;
             state.activeTab = 'dashboard';
+            try { localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now())); } catch {}
             saveState(true);
+            if (isFirebaseConnected()) {
+                await pullDatabaseFromSheets(true);
+            }
             updateAuthView();
             showToast(`Welcome back, ${user.name}!`);
         }
@@ -1462,7 +1480,11 @@
                 state.loggedInUserId = user.id;
                 state.currentRole = user.role;
                 state.activeTab = 'dashboard';
+                try { localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now())); } catch {}
                 saveState(true);
+                if (isFirebaseConnected()) {
+                    await pullDatabaseFromSheets(true);
+                }
                 updateAuthView();
                 showToast(`Signed in as ${user.name}!`);
             } catch (err) {
@@ -1524,23 +1546,35 @@
             showToast(`${getStudentLabel(false)} deleted.`);
         }
         let _autoLogoutTimer = null;
+        let _lastActivityAt = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || Date.now());
         function stopAutoLogoutTimer() {
-            if (_autoLogoutTimer) { clearTimeout(_autoLogoutTimer); _autoLogoutTimer = null; }
+            if (_autoLogoutTimer) { clearInterval(_autoLogoutTimer); _autoLogoutTimer = null; }
+        }
+        function markUserActivity() {
+            if (!state.isAuthenticated || state.autoLogoutEnabled === false) return;
+            _lastActivityAt = Date.now();
+            try { localStorage.setItem(LAST_ACTIVITY_KEY, String(_lastActivityAt)); } catch {}
+        }
+        function checkAutoLogoutNow() {
+            if (!state.isAuthenticated || state.autoLogoutEnabled === false) { stopAutoLogoutTimer(); return; }
+            const stored = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || _lastActivityAt || 0);
+            const mins = Math.max(1, Number(state.autoLogoutMinutes || 30));
+            if (stored > 0 && Date.now() - stored >= mins * 60 * 1000) {
+                handleLogout(`Logged out automatically after ${mins} minute(s) of inactivity.`);
+            }
         }
         function resetAutoLogoutTimer() {
             stopAutoLogoutTimer();
             if (!state.isAuthenticated || state.autoLogoutEnabled === false) return;
-            const mins = Math.max(1, Number(state.autoLogoutMinutes || 30));
-            _autoLogoutTimer = setTimeout(() => {
-                if (state.isAuthenticated && state.autoLogoutEnabled !== false) {
-                    handleLogout(`Logged out automatically after ${mins} minute(s) of inactivity.`);
-                }
-            }, mins * 60 * 1000);
+            _lastActivityAt = Date.now();
+            try { localStorage.setItem(LAST_ACTIVITY_KEY, String(_lastActivityAt)); } catch {}
+            _autoLogoutTimer = setInterval(checkAutoLogoutNow, 15 * 1000);
         }
-        ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(evt => {
-            window.addEventListener(evt, () => {
-                if (state.isAuthenticated && state.autoLogoutEnabled !== false) resetAutoLogoutTimer();
-            }, { passive: true });
+        ['mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(evt => {
+            window.addEventListener(evt, markUserActivity, { passive: true });
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) checkAutoLogoutNow();
         });
         function renderAll() {
             renderNav(); updateSyncIndicator();
