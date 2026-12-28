@@ -102,6 +102,11 @@
                     </svg>
                     <span>Sign in with Google</span>
                 </button>
+                <div class="pt-1 text-center">
+                    <button type="button" onclick="openContactUsModal()" class="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline transition">
+                        <i class="fa-solid fa-headset"></i> Need help logging in? Contact Us
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -120,6 +125,9 @@
             </div>
             <nav id="sidebar-nav" class="px-3 py-3 space-y-1 overflow-y-auto"></nav>
             <div class="p-3 border-t border-white/10 space-y-1.5 mt-2 shrink-0">
+                <button onclick="openContactUsModal()" class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-xl text-cyan-200 hover:text-white hover:bg-white/10 transition">
+                    <i class="fa-solid fa-headset w-4 text-center"></i> Contact Us
+                </button>
                 <button onclick="handleLogout()" class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-xl text-rose-300 hover:text-white hover:bg-rose-500/20 transition">
                     <i class="fa-solid fa-right-from-bracket w-4 text-center"></i> Logout
                 </button>
@@ -166,6 +174,13 @@
     <div id="toast" class="fixed bottom-5 right-5 z-[60] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-medium shadow-lg flex items-center gap-2 hidden"></div>
 
     <script>
+        function handleLogoLoadError(imgEl) {
+            if (imgEl && imgEl.parentElement) {
+                imgEl.style.display = 'none';
+                imgEl.parentElement.innerHTML = '<i class="fa-solid fa-graduation-cap text-sm"></i>';
+            }
+        }
+
         const STORAGE_KEY = 'apex_coaching_app_v1';
         const SAVED_FIREBASE_KEY = 'apex_saved_firebase_config';
         const BRANDING_CACHE_KEY = 'apex_branding_cache';
@@ -187,6 +202,16 @@
             invoiceTitle: 'Fee Receipt',
             defaultPaymentMode: 'UPI',
             invoiceFooterNote: 'This is a computer-generated fee receipt. Fees once paid are non-refundable.',
+            invoiceConfig: {
+                showLogo: true,
+                showWatermark: true,
+                showFatherName: true,
+                showRollNo: true,
+                showPhone: true,
+                showNextDue: true,
+                showSignature: true,
+                headerColor: 'emerald'
+            },
             whatsappReceiptTemplate: '',
             whatsappReminderTemplate: '',
             themeColor: 'indigo',
@@ -214,6 +239,7 @@
             batchReminderDays: {},
             autoLogoutEnabled: true,
             autoLogoutMinutes: 30,
+            contactSupport: { phone: '', email: '', note: 'Need help or facing any issue? Reach out to us anytime.' },
             sheetConfig: { sheetId: '', sheetName: 'Firebase Firestore', webAppUrl: '', lastSynced: 'Not synced yet', autoSync: true },
             firebaseConfig: {
                 "apiKey": "AIzaSyBDIXpm0iKk0ps1mjTQ4BQcALiZfnmDATA",
@@ -514,9 +540,9 @@
             const cleanJoin = getEffectiveStartDate(student.joinedDate);
             const start = cleanJoin ? new Date(cleanJoin + 'T00:00:00') : new Date();
             const startDate = isNaN(start.getTime()) ? new Date(targetDate.getFullYear(), targetDate.getMonth(), 1) : new Date(start.getFullYear(), start.getMonth(), 1);
-            if (startDate.getTime() >= targetMs) return 0;
+            let carryCredit = Math.max(0, Number(student.previousAdvance || 0));
+            if (startDate.getTime() >= targetMs) return Math.round(carryCredit);
             const studentPayments = state.payments.filter(p => p.studentId === student.id);
-            let carryCredit = 0;
             const cursor = new Date(startDate);
             while (cursor.getTime() < targetMs) {
                 const label = cursor.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
@@ -689,9 +715,6 @@
                 monthLabel === getStudentMonthLabelFromDate(state.sessionStartDate)
             );
             const waived = (student.waivedFeeByMonth && Number(student.waivedFeeByMonth[monthLabel] || 0)) || 0;
-            if (reg > 0 && (isNewAdmissionMonth || isSessionRenewal)) {
-                return Math.max(0, tuition + reg - discount - waived);
-            }
             let examFeeTotal = 0;
             if (state.examFeesEnabled && Array.isArray(state.examFeeSchedule)) {
                 state.examFeeSchedule.forEach(ex => {
@@ -703,7 +726,10 @@
                     }
                 });
             }
-            return Math.max(0, tuition + examFeeTotal - waived);
+            const baseFee = (reg > 0 && (isNewAdmissionMonth || isSessionRenewal))
+                ? (tuition + reg - discount)
+                : tuition;
+            return Math.max(0, baseFee + examFeeTotal - waived);
         }
         function findDuplicatePaidMonths(studentId, startMonthLabel, monthsCount = 1) {
             const requested = getCoveredMonthsArray(startMonthLabel, monthsCount);
@@ -831,8 +857,11 @@
                     cur.setMonth(cur.getMonth() + 1);
                 }
             }
-            const expectedTotal = Math.max(0, (getMonthsElapsed(student.joinedDate) * monthlyFee) + examFeeTotal + (applyReg ? regFee - discount : 0));
-            return Math.max(Number(student.totalFee || 0), expectedTotal + Number(student.previousDue || 0));
+            const totalWaived = (student.waivedFeeByMonth && typeof student.waivedFeeByMonth === 'object')
+                ? Object.values(student.waivedFeeByMonth).reduce((sum, v) => sum + Number(v || 0), 0)
+                : 0;
+            const expectedTotal = Math.max(0, (getMonthsElapsed(student.joinedDate) * monthlyFee) + examFeeTotal + (applyReg ? regFee - discount : 0) - totalWaived);
+            return expectedTotal + Number(student.previousDue || 0);
         }
         function getStudentMonthTotals(student, monthLabel) {
             if (!student || !monthLabel || monthLabel === 'All') {
@@ -876,13 +905,15 @@
                 const monthlyFee = getStudentMonthlyFee(s);
                 if (!monthlyFee) return;
                 const expectedTotal = getStudentTotalBilled(s);
-                if (expectedTotal > Number(s.totalFee || 0)) { s.totalFee = expectedTotal; updatedCount++; }
+                if (expectedTotal !== Number(s.totalFee || 0)) { s.totalFee = expectedTotal; updatedCount++; }
                 if (!isPaymentTxnInFlight && Array.isArray(state.payments)) {
                     const actualPaid = state.payments
                         .filter(p => p.studentId === s.id)
                         .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-                    if (Number(s.paidFee || 0) !== actualPaid) {
-                        s.paidFee = actualPaid;
+                    const carryAdv = Number(s.previousAdvance || 0);
+                    const expectedPaid = actualPaid + carryAdv;
+                    if (Number(s.paidFee || 0) !== expectedPaid) {
+                        s.paidFee = expectedPaid;
                         updatedCount++;
                     }
                 }
@@ -961,6 +992,8 @@
                     ...structuredClone(DEFAULT_DATA), ...parsed,
                     branding: { ...DEFAULT_DATA.branding, ...(parsed.branding || {}) },
                     watermark: { ...DEFAULT_DATA.watermark, ...(parsed.watermark || {}) },
+                    invoiceConfig: { ...DEFAULT_DATA.invoiceConfig, ...(parsed.invoiceConfig || {}) },
+                    contactSupport: { ...DEFAULT_DATA.contactSupport, ...(parsed.contactSupport || {}) },
                     sheetConfig: { ...DEFAULT_DATA.sheetConfig, ...(parsed.sheetConfig || {}), webAppUrl: '' },
                     firebaseConfig: resolvedFbConfig,
                     revertedPaymentIds: Array.isArray(parsed.revertedPaymentIds) ? parsed.revertedPaymentIds : [],
@@ -996,6 +1029,7 @@
                 invoiceTitle: state.invoiceTitle || 'Fee Receipt',
                 defaultPaymentMode: state.defaultPaymentMode || 'UPI',
                 invoiceFooterNote: state.invoiceFooterNote || '',
+                invoiceConfig: { ...DEFAULT_DATA.invoiceConfig, ...(state.invoiceConfig || {}) },
                 whatsappReceiptTemplate: state.whatsappReceiptTemplate || '',
                 whatsappReminderTemplate: state.whatsappReminderTemplate || '',
                 themeColor: state.themeColor || 'indigo',
@@ -1015,6 +1049,7 @@
                 classReminderDays: state.classReminderDays || {}, batchReminderDays: state.batchReminderDays || {},
                 autoLogoutEnabled: state.autoLogoutEnabled !== false,
                 autoLogoutMinutes: Math.max(1, Number(state.autoLogoutMinutes || 30)),
+                contactSupport: state.contactSupport || DEFAULT_DATA.contactSupport,
                 revertedPaymentIds: state.revertedPaymentIds || [],
                 users: state.users || DEFAULT_DATA.users, roles: state.roles || DEFAULT_DATA.roles,
                 storageMode: 'subcollections_v2',
@@ -1088,6 +1123,7 @@
                 if (data.invoiceTitle) state.invoiceTitle = data.invoiceTitle;
                 if (data.defaultPaymentMode) state.defaultPaymentMode = data.defaultPaymentMode;
                 if (data.invoiceFooterNote !== undefined) state.invoiceFooterNote = data.invoiceFooterNote;
+                if (data.invoiceConfig && typeof data.invoiceConfig === 'object') state.invoiceConfig = { ...DEFAULT_DATA.invoiceConfig, ...data.invoiceConfig };
                 if (data.whatsappReceiptTemplate !== undefined) state.whatsappReceiptTemplate = data.whatsappReceiptTemplate;
                 if (data.whatsappReminderTemplate !== undefined) state.whatsappReminderTemplate = data.whatsappReminderTemplate;
                 if (data.themeColor) { state.themeColor = data.themeColor; applyThemeColor(); }
@@ -1111,6 +1147,7 @@
                 if (data.batchReminderDays && typeof data.batchReminderDays === 'object') state.batchReminderDays = data.batchReminderDays;
                 if (data.autoLogoutEnabled !== undefined) state.autoLogoutEnabled = Boolean(data.autoLogoutEnabled);
                 if (data.autoLogoutMinutes !== undefined) state.autoLogoutMinutes = Math.max(1, Number(data.autoLogoutMinutes) || 30);
+                if (data.contactSupport && typeof data.contactSupport === 'object') state.contactSupport = { ...DEFAULT_DATA.contactSupport, ...data.contactSupport };
                 if (Array.isArray(data.classes) && data.storageMode !== 'subcollections_v2') state.classes = data.classes;
                 if (Array.isArray(data.batches) && data.storageMode !== 'subcollections_v2') state.batches = data.batches;
                 if (Array.isArray(data.students) && data.storageMode !== 'subcollections_v2') state.students = data.students;
@@ -1207,7 +1244,101 @@
             card.innerHTML = html; document.getElementById('modal-overlay').classList.remove('hidden');
         }
         function closeModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
-        function handleLogoLoadError(imgEl) { if (imgEl && imgEl.parentElement) { imgEl.style.display = 'none'; imgEl.parentElement.innerHTML = '<i class="fa-solid fa-graduation-cap text-sm"></i>'; } }
+        function openContactUsModal() {
+            const cs = { ...DEFAULT_DATA.contactSupport, ...(state.contactSupport || {}) };
+            const phone = (cs.phone || '').trim();
+            const cleanPhone = phone.replace(/\D/g, '');
+            const waPhone = cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone;
+            const email = (cs.email || '').trim();
+            const note = (cs.note || '').trim() || 'Need help or facing any issue? Reach out to us anytime.';
+            openModal(`
+                <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-headset text-indigo-600"></i> Contact Us / Support</h3>
+                    <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="p-6 space-y-4 text-xs">
+                    <p class="text-slate-600 bg-indigo-50/70 border border-indigo-100 rounded-xl px-3.5 py-2.5">${note.replace(/</g, '&lt;')}</p>
+                    <div class="space-y-2.5">
+                        ${phone ? `
+                        <div class="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-phone"></i></div>
+                                <div><p class="text-[10px] font-semibold text-slate-400 uppercase">Phone / WhatsApp</p><p class="text-sm font-bold text-slate-900 font-mono">${phone.replace(/</g, '&lt;')}</p></div>
+                            </div>
+                            <div class="flex gap-1.5">
+                                <a href="tel:${cleanPhone}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"><i class="fa-solid fa-phone mr-1"></i>Call</a>
+                                <a href="https://wa.me/${waPhone}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"><i class="fa-brands fa-whatsapp mr-1"></i>WhatsApp</a>
+                            </div>
+                        </div>` : ''}
+                        ${email ? `
+                        <div class="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-9 h-9 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-envelope"></i></div>
+                                <div class="min-w-0"><p class="text-[10px] font-semibold text-slate-400 uppercase">Email Support</p><p class="text-sm font-bold text-slate-900 truncate">${email.replace(/</g, '&lt;')}</p></div>
+                            </div>
+                            <a href="mailto:${encodeURIComponent(email)}" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold shrink-0"><i class="fa-solid fa-envelope mr-1"></i>Email</a>
+                        </div>` : ''}
+                        ${(!phone && !email) ? `<div class="p-4 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">Support contact details have not been configured yet. An Administrator can set them in <strong>Admin Panel → Customize Settings → Contact Us</strong>.</div>` : ''}
+                    </div>
+                    <div class="pt-1 flex justify-end">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Close</button>
+                    </div>
+                </div>
+            `, 'max-w-md');
+        }
+        function handleSaveContactSupport(e) {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            state.contactSupport = {
+                phone: (fd.get('phone') || '').trim(),
+                email: (fd.get('email') || '').trim(),
+                note: (fd.get('note') || '').trim() || 'Need help or facing any issue? Reach out to us anytime.'
+            };
+            saveState();
+            renderAll();
+            showToast('Contact Us support details saved & synced!');
+        }
+        function handleSaveInvoiceCustomization(e) {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            state.invoiceTitle = (fd.get('invoiceTitle') || 'Fee Receipt').trim() || 'Fee Receipt';
+            state.invoiceFooterNote = (fd.get('invoiceFooterNote') || '').trim();
+            state.invoiceConfig = {
+                showLogo: fd.get('showLogo') === 'on',
+                showWatermark: fd.get('showWatermark') === 'on',
+                showFatherName: fd.get('showFatherName') === 'on',
+                showRollNo: fd.get('showRollNo') === 'on',
+                showPhone: fd.get('showPhone') === 'on',
+                showNextDue: fd.get('showNextDue') === 'on',
+                showSignature: fd.get('showSignature') === 'on',
+                headerColor: fd.get('headerColor') || 'emerald'
+            };
+            saveState();
+            renderAll();
+            showToast('Invoice / Receipt customization saved & synced!');
+        }
+        function handleSaveCustomizeSettings(e) {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            state.classLabel = fd.get('classLabel') || 'Class';
+            state.studentLabel = fd.get('studentLabel') || 'Student';
+            state.rollLabel = fd.get('rollLabel') || 'Roll No.';
+            state.invoiceTitle = (fd.get('invoiceTitle') || 'Fee Receipt').trim() || 'Fee Receipt';
+            state.defaultPaymentMode = fd.get('defaultPaymentMode') || 'UPI';
+            state.invoiceFooterNote = (fd.get('invoiceFooterNote') || '').trim();
+            state.whatsappReceiptTemplate = fd.get('whatsappReceiptTemplate') || '';
+            state.whatsappReminderTemplate = fd.get('whatsappReminderTemplate') || '';
+            state.themeColor = fd.get('themeColor') || 'indigo';
+            state.contactFieldMode = fd.get('contactFieldMode') || 'mobile';
+            state.defaultReminderChannel = fd.get('defaultReminderChannel') || 'whatsapp';
+            state.showFatherNameCol = fd.get('showFatherNameCol') === 'on';
+            state.showMobileCol = fd.get('showMobileCol') === 'on';
+            state.allowAdvancePayment = fd.get('allowAdvancePayment') === 'on';
+            applyThemeColor();
+            saveState();
+            renderAll();
+            showToast('Customize Settings saved & synced!');
+        }
         function applyInstituteBranding() {
             const b = state.branding || DEFAULT_DATA.branding;
             document.title = b.name ? `${b.name} - Portal` : 'Portal';
@@ -2323,7 +2454,7 @@
                 carryCredit = getCarryForwardCreditBeforeMonth(s, startMonth);
                 alreadyPaidTotal += carryCredit;
                 const startDateMs = new Date('1 ' + startMonth).getTime();
-                const cleanJoinStr = formatDateOnly(s.joinedDate);
+                const cleanJoinStr = getEffectiveStartDate(s.joinedDate);
                 if (!isNaN(startDateMs)) {
                     const joinStart = cleanJoinStr ? new Date(cleanJoinStr.slice(0, 7) + '-01T00:00:00') : new Date(startDateMs);
                     const cursor = new Date(joinStart.getFullYear(), joinStart.getMonth(), 1);
@@ -2349,7 +2480,7 @@
             const currentMonthStartMs = new Date(nowDt.getFullYear(), nowDt.getMonth(), 1).getTime();
             const selectedStartMs = new Date('1 ' + startMonth).getTime();
             const isFutureMonthBlocked = (state.allowAdvancePayment === false) && !isNaN(selectedStartMs) && selectedStartMs > currentMonthStartMs;
-            const cleanJoinStr = s ? formatDateOnly(s.joinedDate) : '';
+            const cleanJoinStr = s ? getEffectiveStartDate(s.joinedDate) : '';
             const joinStartMs = cleanJoinStr ? new Date(cleanJoinStr.slice(0, 7) + '-01T00:00:00').getTime() : NaN;
             const isBeforeJoinBlocked = !isNaN(joinStartMs) && !isNaN(selectedStartMs) && selectedStartMs < joinStartMs;
             const isBlocked = conflicts.length > 0 || unpaidEarlierMonths.length > 0 || isFutureMonthBlocked || isBeforeJoinBlocked;
@@ -2397,7 +2528,7 @@
             const startMonth = fd.get('month') || getCurrentMonthLabel(), monthsCount = Math.max(1, Number(fd.get('monthsCount') || 1)), amount = Number(fd.get('amount'));
             if (!s || amount <= 0 || findDuplicatePaidMonths(s.id, startMonth, monthsCount).length > 0) return;
             const startDateMs = new Date('1 ' + startMonth).getTime();
-            const cleanJoinCheck = formatDateOnly(s.joinedDate);
+            const cleanJoinCheck = getEffectiveStartDate(s.joinedDate);
             const joinStartCheckMs = cleanJoinCheck ? new Date(cleanJoinCheck.slice(0, 7) + '-01T00:00:00').getTime() : NaN;
             if (!isNaN(joinStartCheckMs) && !isNaN(startDateMs) && startDateMs < joinStartCheckMs) {
                 showToast(`Cannot collect fee for ${startMonth} — before enrollment date (${cleanJoinCheck}).`, 'error');
@@ -2478,6 +2609,14 @@
             const s = state.students.find(x => x.id === p.studentId);
             const b = state.branding || DEFAULT_DATA.branding;
             const wm = { ...DEFAULT_DATA.watermark, ...(state.watermark || {}) };
+            const ic = { ...DEFAULT_DATA.invoiceConfig, ...(state.invoiceConfig || {}) };
+            const badgeColorCls = {
+                emerald: 'bg-emerald-50 text-emerald-700',
+                indigo: 'bg-indigo-50 text-indigo-700',
+                blue: 'bg-blue-50 text-blue-700',
+                rose: 'bg-rose-50 text-rose-700',
+                slate: 'bg-slate-100 text-slate-700'
+            }[ic.headerColor] || 'bg-emerald-50 text-emerald-700';
             const sLabel = getStudentLabel(false), rLabel = getRollLabel();
             const invTitle = (state.invoiceTitle || 'Fee Receipt').trim() || 'Fee Receipt';
             const footerNote = (state.invoiceFooterNote || '').trim() || 'This is a computer-generated fee receipt.';
@@ -2523,7 +2662,7 @@
             const logoSrc = b.logoUrl ? convertGoogleDriveUrl(b.logoUrl) : '';
             const wmText = (wm.text || '').trim() || b.name || 'Demoacademy';
             const wmOpacity = Math.max(0.05, Math.min(0.18, Number(wm.opacity ?? 6) / 100));
-            const wmHtml = (wm.enabled !== false)
+            const wmHtml = (ic.showWatermark !== false && wm.enabled !== false)
                 ? (wm.type === 'image' && wm.imageDataUrl
                     ? `<img src="${wm.imageDataUrl}" alt="Watermark" class="max-w-[260px] object-contain pointer-events-none select-none" style="opacity: ${wmOpacity}; transform: rotate(${Number(wm.rotation ?? -28)}deg);">`
                     : `<span class="whitespace-nowrap font-extrabold pointer-events-none select-none" style="color: ${wm.color || '#1e1b4b'}; font-size: 36px; font-family: ${wm.fontFamily || 'Inter, sans-serif'}; text-transform: ${wm.uppercase ? 'uppercase' : 'none'}; letter-spacing: 0.1em; opacity: ${wmOpacity}; transform: rotate(${Number(wm.rotation ?? -28)}deg);">${wmText}</span>`)
@@ -2538,9 +2677,9 @@
                         ${wmHtml ? `<div class="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-0 overflow-hidden">${wmHtml}</div>` : ''}
                         <div class="relative z-10 flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
                             <div class="flex items-center gap-3 min-w-0">
-                                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-600 to-fuchsia-600 text-white flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-xs">
+                                ${ic.showLogo !== false ? `<div class="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-600 to-fuchsia-600 text-white flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-xs">
                                     ${logoSrc ? `<img src="${logoSrc}" alt="Logo" class="w-full h-full object-cover" onerror="handleLogoLoadError(this)">` : `<i class="fa-solid fa-graduation-cap text-lg"></i>`}
-                                </div>
+                                </div>` : ''}
                                 <div class="min-w-0">
                                     <h2 class="text-lg font-extrabold text-slate-900">${b.name || 'Coaching Center'}</h2>
                                     ${b.tagline ? `<p class="text-[11px] text-slate-500">${b.tagline}</p>` : ''}
@@ -2548,7 +2687,7 @@
                                 </div>
                             </div>
                             <div class="text-right shrink-0">
-                                <span class="inline-block px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] uppercase tracking-wider">${invTitle}</span>
+                                <span class="inline-block px-2.5 py-1 rounded-full ${badgeColorCls} font-bold text-[10px] uppercase tracking-wider">${invTitle}</span>
                                 <p class="font-mono font-bold text-slate-800 mt-1">${p.id}</p>
                                 <p class="text-[11px] text-slate-500">Date: ${formatDateOnly(p.date)}</p>
                             </div>
@@ -2557,15 +2696,15 @@
                             <div class="space-y-1">
                                 <p class="text-slate-400 font-semibold uppercase tracking-wider text-[10px]">${sLabel} Details</p>
                                 <p class="font-bold text-slate-900 text-xs">${p.studentName}</p>
-                                ${s && s.fatherName ? `<p class="text-slate-600">Father's Name: <strong class="text-slate-800">${s.fatherName}</strong></p>` : ''}
-                                ${s ? `<p class="text-slate-600">${rLabel}: <strong class="text-slate-800 font-mono">${s.rollNo || '—'}</strong></p><p class="text-slate-600">${s.className} • ${s.batchName || ''}</p><p class="text-slate-600">Phone: ${s.phone || '—'}</p>` : ''}
+                                ${ic.showFatherName !== false && s && s.fatherName ? `<p class="text-slate-600">Father's Name: <strong class="text-slate-800">${s.fatherName}</strong></p>` : ''}
+                                ${s ? `${ic.showRollNo !== false ? `<p class="text-slate-600">${rLabel}: <strong class="text-slate-800 font-mono">${s.rollNo || '—'}</strong></p>` : ''}<p class="text-slate-600">${s.className} • ${s.batchName || ''}</p>${ic.showPhone !== false ? `<p class="text-slate-600">Phone: ${s.phone || '—'}</p>` : ''}` : ''}
                             </div>
                             <div class="space-y-1 text-right">
                                 <p class="text-slate-400 font-semibold uppercase tracking-wider text-[10px]">Payment Info</p>
                                 <p class="text-slate-700 font-semibold">Mode: <span class="text-slate-900">${p.mode}</span></p>
                                 ${p.utr ? `<p class="text-slate-600 font-mono text-[10px]">UTR: ${p.utr}</p>` : ''}
                                 <p class="text-slate-600">Period: <strong class="text-slate-800">${monthLabel}</strong></p>
-                                <p class="text-slate-600">Next Due: <strong class="text-slate-800">${nextDue}</strong></p>
+                                ${ic.showNextDue !== false ? `<p class="text-slate-600">Next Due: <strong class="text-slate-800">${nextDue}</strong></p>` : ''}
                             </div>
                         </div>
                         <table class="relative z-10 w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
@@ -2581,9 +2720,17 @@
                                         ? state.examFeeSchedule.filter(ex => ex && coveredMonths.includes(ex.month) && Number(ex.fee || 0) > 0 && ((ex.className || 'All').trim() === 'All' || ex.className === s.className))
                                         : [];
                                     const invExamTotal = matchedExamsInv.reduce((acc, ex) => acc + Number(ex.fee || 0), 0);
-                                    const invTuitionAmt = Math.max(0, grossPeriodFee - invExamTotal);
+                                    const clsInv = s ? state.classes.find(c => c.name === s.className) : null;
+                                    const cleanJoinInv = s ? formatDateOnly(s.joinedDate) : '';
+                                    const isOldInv = Boolean(s && state.sessionStartDate && cleanJoinInv && cleanJoinInv < state.sessionStartDate);
+                                    const joinMonthInv = cleanJoinInv ? getStudentMonthLabelFromDate(cleanJoinInv) : '';
+                                    const sessionMonthInv = state.sessionStartDate ? getStudentMonthLabelFromDate(state.sessionStartDate) : '';
+                                    const invRegFee = (clsInv && Number(clsInv.registrationFee || 0) > 0 && coveredMonths.some(m => (!isOldInv && m === joinMonthInv) || (isOldInv && state.chargeRegFeeInNewSession && m === sessionMonthInv)))
+                                        ? Number(clsInv.registrationFee || 0)
+                                        : 0;
+                                    const invTuitionAmt = Math.max(0, grossPeriodFee - invExamTotal - invRegFee);
                                     let rowsHtml = '';
-                                    if (!matchedExamsInv.length && periodWaivedFee === 0) {
+                                    if (!matchedExamsInv.length && invRegFee === 0 && periodWaivedFee === 0) {
                                         return `<tr>
                                             <td class="px-4 py-3 font-medium text-slate-800">Tuition Fee — ${formatPaymentMonth(p)}${p.note ? `<p class="text-[10px] text-slate-400 mt-0.5">${p.note}</p>` : ''}</td>
                                             <td class="px-4 py-3 text-right font-extrabold text-emerald-700 text-sm">${formatINR(p.amount)}</td>
@@ -2593,6 +2740,12 @@
                                         <td class="px-4 py-2.5 font-medium text-slate-800">Tuition Fee — ${formatPaymentMonth(p)}${p.note ? `<p class="text-[10px] text-slate-400 mt-0.5">${p.note}</p>` : ''}</td>
                                         <td class="px-4 py-2.5 text-right font-bold text-slate-800">${formatINR(invTuitionAmt)}</td>
                                     </tr>`;
+                                    if (invRegFee > 0) {
+                                        rowsHtml += `<tr class="border-t border-slate-100">
+                                            <td class="px-4 py-2.5 font-medium text-indigo-700">Registration Fee (One-Time)</td>
+                                            <td class="px-4 py-2.5 text-right font-bold text-indigo-700">${formatINR(invRegFee)}</td>
+                                        </tr>`;
+                                    }
                                     matchedExamsInv.forEach(ex => {
                                         rowsHtml += `<tr class="border-t border-slate-100">
                                             <td class="px-4 py-2.5 font-medium text-fuchsia-700">Exam Fee — ${ex.name} (${ex.month})</td>
@@ -2640,10 +2793,10 @@
                         </table>
                         <div class="relative z-10 pt-4 flex items-center justify-between text-[10px] text-slate-400 border-t border-dashed border-slate-200">
                             <span>${footerNote}</span>
-                            <div class="text-right">
+                            ${ic.showSignature !== false ? `<div class="text-right">
                                 ${b.signatureUrl ? `<img src="${convertGoogleDriveUrl(b.signatureUrl)}" alt="Director Signature" class="h-10 max-w-[150px] object-contain ml-auto mb-1">` : ''}
                                 <span class="font-semibold text-slate-600">Authorized Signatory</span>
-                            </div>
+                            </div>` : ''}
                         </div>
                     </div>
                     <div class="flex flex-wrap justify-end gap-2">
@@ -3290,7 +3443,7 @@
             const gLabel = getGroupLabel(false), gPlural = getGroupLabel(true), cLabel = getClassLabel(false), cPlural = getClassLabel(true), sPlural = getStudentLabel(true), rLabel = getRollLabel();
             const b = state.branding || DEFAULT_DATA.branding;
             return {
-                [sPlural]: { headers: ['ID', rLabel, 'Name', "Father's Name", 'Phone', 'Email', cLabel, gLabel, 'Joined Date', 'Next Due Date', 'Total Fee', 'Paid Fee', 'Balance', 'Status', 'Address'], rows: state.students.map(s => [s.id, s.rollNo || '', s.name, s.fatherName || '', s.phone, s.email || '', s.className, s.batchName, formatDateOnly(s.joinedDate), formatDateOnly(s.nextDueDate), Number(s.totalFee || 0), Number(s.paidFee || 0), Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0)), s.status || 'Active', s.address || '']) },
+                [sPlural]: { headers: ['ID', rLabel, 'Name', "Father's Name", 'Phone', 'Email', cLabel, gLabel, 'Joined Date', 'Next Due Date', 'Total Fee', 'Paid Fee', 'Due', 'Advance', 'Status', 'Address'], rows: state.students.map(s => [s.id, s.rollNo || '', s.name, s.fatherName || '', s.phone, s.email || '', s.className, s.batchName, formatDateOnly(s.joinedDate), formatDateOnly(s.nextDueDate), Number(s.totalFee || 0), Number(s.paidFee || 0), Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0)), Math.max(0, Number(s.paidFee || 0) - Number(s.totalFee || 0)), s.status || 'Active', s.address || '']) },
                 Payments: { headers: ['Receipt ID', 'Student ID', rLabel, 'Name', cLabel, 'Month', 'Date', 'Mode', 'UTR No.', 'Amount', 'Note'], rows: state.payments.map(p => { const st = state.students.find(s => s.id === p.studentId); return [p.id, p.studentId, (st && st.rollNo) || '', p.studentName, (st && st.className) || '', formatPaymentMonth(p), formatDateOnly(p.date), p.mode, p.utr || '', Number(p.amount || 0), p.note || '']; }) },
                 [cPlural]: { headers: ['ID', `${cLabel} Name`, 'Tuition Fee', 'Registration Fee', 'Status'], rows: state.classes.map(c => [c.id, c.name, Number(c.tuitionFee || 0), Number(c.registrationFee || 0), c.status || 'Active']) },
                 [gPlural]: { headers: ['ID', `${gLabel} Name`, `${cLabel} Name`, 'Schedule', 'Capacity', 'Status'], rows: state.batches.map(bt => [bt.id, bt.name, bt.className, bt.schedule, Number(bt.capacity || 0), bt.status || 'Active']) },
@@ -3314,6 +3467,94 @@
             const sheets = getMultiTabSheetData(), isAdmin = state.currentRole === 'Administrator', tabNames = Object.keys(sheets).filter(n => isAdmin || n !== 'Users');
             sub.innerHTML = `<div class="space-y-4"><div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between text-xs"><div><h3 class="text-sm font-bold">Excel Export & Backup</h3><p class="text-slate-500">Download all records in a single multi-sheet Excel (.xlsx) workbook.</p></div><button onclick="exportAllTabsExcel()" class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold rounded-xl"><i class="fa-solid fa-file-excel mr-1.5"></i>Export All Tabs (.xlsx)</button></div>${isAdmin ? `<div class="bg-white rounded-2xl border border-indigo-200 p-5 flex flex-wrap items-center justify-between gap-3 text-xs"><div><h3 class="text-sm font-bold text-indigo-800 flex items-center gap-2"><i class="fa-solid fa-calendar-check"></i> Academic Session Reset (Start New Session)</h3><p class="text-slate-500 mt-0.5">Downloads full Excel backup first, clears old receipts, and carries forward advances &amp; pending dues.</p></div><button onclick="openStartNewSessionModal()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-calendar-plus mr-1.5"></i>Start New Session</button></div>` : ''}<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">${tabNames.map(name => `<div class="p-3.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between"><div><p class="font-bold">${name}</p><p class="text-[11px] text-slate-500">${sheets[name].rows.length} records</p></div><button onclick="exportSingleSheetExcel('${name}')" class="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold rounded-lg"><i class="fa-solid fa-file-excel mr-1"></i>.xlsx</button></div>`).join('')}</div></div>`;
         }
+        function openStartNewSessionModal() {
+            const defaultDate = formatDateOnly(new Date());
+            openModal(`
+                <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="font-bold text-indigo-800 flex items-center gap-2"><i class="fa-solid fa-calendar-plus"></i> Start New Academic Session</h3>
+                    <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <form onsubmit="confirmStartNewSession(event)" class="p-6 space-y-4 text-xs">
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800">
+                        <i class="fa-solid fa-shield-halved mr-1"></i>
+                        A full <strong>Excel backup (.xlsx)</strong> will be downloaded automatically before resetting receipts.
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">New Session Start Date *</label>
+                        <input required name="sessionStartDate" type="date" value="${defaultDate}" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                    </div>
+                    <div class="space-y-2">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" name="carryForwardDues" ${state.carryForwardDuesInNewSession !== false ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-indigo-600">
+                            <span class="font-semibold text-slate-700">Carry forward pending dues &amp; advance credits</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" name="chargeRegFee" ${state.chargeRegFeeInNewSession ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-indigo-600">
+                            <span class="font-semibold text-slate-700">Charge Registration Fee again in new session</span>
+                        </label>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Administrator Password *</label>
+                        <input required name="password" type="password" placeholder="Enter Admin password to confirm" class="w-full px-3 py-2 border border-indigo-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <p id="start-session-error" class="hidden text-[11px] text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg"></p>
+                    <div class="flex justify-end gap-2 pt-1">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"><i class="fa-solid fa-check mr-1"></i>Backup &amp; Start Session</button>
+                    </div>
+                </form>
+            `);
+        }
+        async function confirmStartNewSession(e) {
+            e.preventDefault();
+            const err = document.getElementById('start-session-error');
+            if (err) err.classList.add('hidden');
+            const activeUser = state.users.find(u => u.id === state.loggedInUserId);
+            const fd = new FormData(e.target);
+            if (!activeUser || activeUser.role !== 'Administrator') {
+                if (err) { err.textContent = 'Only an Administrator can start a new session.'; err.classList.remove('hidden'); }
+                return;
+            }
+            const ok = await verifyPassword(fd.get('password'), activeUser.password || '');
+            if (!ok) {
+                if (err) { err.textContent = 'Incorrect Administrator password.'; err.classList.remove('hidden'); }
+                return;
+            }
+            // 1. Download full Excel backup first
+            exportAllTabsExcel();
+
+            const newStartDate = formatDateOnly(fd.get('sessionStartDate')) || formatDateOnly(new Date());
+            const carryForward = fd.get('carryForwardDues') === 'on';
+            const chargeReg = fd.get('chargeRegFee') === 'on';
+
+            // 2. Carry forward pending dues & advance credits safely
+            state.students.forEach(s => {
+                const total = Number(s.totalFee || 0);
+                const paid = Number(s.paidFee || 0);
+                const due = Math.max(0, total - paid);
+                const adv = Math.max(0, paid - total);
+                s.previousDue = carryForward ? due : 0;
+                s.previousDueDate = (carryForward && due > 0) ? (formatDateOnly(s.nextDueDate) || getEndOfMonthDate(s.joinedDate)) : '';
+                s.previousAdvance = carryForward ? adv : 0;
+                s.paidFee = s.previousAdvance;
+                s.manualDueDateLock = false;
+                s.waivedFeeByMonth = {};
+                s.waivedFeeDateByMonth = {};
+            });
+
+            // 3. Reset receipts and apply new session start date
+            state.payments = [];
+            state.revertedPaymentIds = [];
+            state.sessionStartDate = newStartDate;
+            state.carryForwardDuesInNewSession = carryForward;
+            state.chargeRegFeeInNewSession = chargeReg;
+
+            syncMonthlyBilledFees(false);
+            saveState();
+            closeModal();
+            renderAll();
+            showToast(`New session started from ${newStartDate}! Backup downloaded.`);
+        }
         function renderAdmin(container) {
             const tab = state.activeAdminTab || 'users';
             container.innerHTML = `<div class="space-y-4"><div class="flex flex-wrap gap-2 bg-white p-1.5 rounded-xl border border-slate-200 w-fit"><button onclick="state.activeAdminTab='users'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'users' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Users & Roles</button><button onclick="state.activeAdminTab='roles'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'roles' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Roles & Permissions</button><button onclick="state.activeAdminTab='customize'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'customize' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Customize Settings</button><button onclick="state.activeAdminTab='database'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'database' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Database (Firebase)</button></div><div id="admin-sub-content"></div></div>`;
@@ -3326,6 +3567,7 @@
 
         function renderCustomizeAdmin(sub) {
             const cur = getGroupLabel(false);
+            const ic = { ...DEFAULT_DATA.invoiceConfig, ...(state.invoiceConfig || {}) };
             sub.innerHTML = `
                 <div class="space-y-5 text-xs">
                     <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-xs">
@@ -3508,134 +3750,68 @@
                         </div>
                         ` : ''}
                     </div>
-                </div>
-            `;
-        }
-        function handleSaveCustomizeSettings(e) {
-            e.preventDefault();
-            const fd = new FormData(e.target);
-            state.classLabel = (fd.get('classLabel') || 'Class').trim() || 'Class';
-            state.studentLabel = (fd.get('studentLabel') || 'Student').trim() || 'Student';
-            state.rollLabel = (fd.get('rollLabel') || 'Roll No.').trim() || 'Roll No.';
-            state.invoiceTitle = (fd.get('invoiceTitle') || 'Fee Receipt').trim() || 'Fee Receipt';
-            state.defaultPaymentMode = fd.get('defaultPaymentMode') || 'UPI';
-            state.invoiceFooterNote = (fd.get('invoiceFooterNote') || '').trim();
-            state.whatsappReceiptTemplate = (fd.get('whatsappReceiptTemplate') || '').trim();
-            state.whatsappReminderTemplate = (fd.get('whatsappReminderTemplate') || '').trim();
-            state.themeColor = fd.get('themeColor') || 'indigo';
-            state.contactFieldMode = fd.get('contactFieldMode') || 'mobile';
-            state.defaultReminderChannel = fd.get('defaultReminderChannel') || 'whatsapp';
-            state.showFatherNameCol = fd.get('showFatherNameCol') === 'on';
-            state.showMobileCol = fd.get('showMobileCol') === 'on';
-            state.allowAdvancePayment = fd.get('allowAdvancePayment') === 'on';
-            applyThemeColor();
-            saveState();
-            renderAll();
-            showToast('Customize settings saved & synced!');
-        }
-        function openStartNewSessionModal() {
-            const today = formatDateOnly(new Date());
-            openModal(`<div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"><h3 class="font-bold text-indigo-800 flex items-center gap-2"><i class="fa-solid fa-calendar-plus"></i> Start New Academic Session</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="confirmStartNewSession(event)" class="p-6 space-y-4 text-xs"><div class="p-3 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-800">A full <strong>Excel backup (.xlsx)</strong> will be downloaded automatically before resetting receipts for the new session.</div><div><label class="block font-semibold text-slate-700 mb-1">New Session Start Date *</label><input required name="sessionStartDate" type="date" value="${today}" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div class="space-y-2"><label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="carryForwardDues" checked class="w-4 h-4 rounded border-slate-300 text-indigo-600"><span class="font-semibold text-slate-700">Carry forward pending dues &amp; advance credits</span></label><label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="chargeRegFee" class="w-4 h-4 rounded border-slate-300 text-indigo-600"><span class="font-semibold text-slate-700">Charge Registration Fee again in the new session</span></label></div><div><label class="block font-semibold text-slate-700 mb-1">Administrator Password *</label><input required name="password" type="password" placeholder="Enter your Admin password to confirm" class="w-full px-3 py-2 border border-rose-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500"></div><p id="new-session-error" class="hidden text-[11px] text-rose-600 bg-rose-50 px-3 py-2 rounded-lg"></p><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"><i class="fa-solid fa-check mr-1.5"></i>Backup &amp; Start Session</button></div></form>`, 'max-w-lg');
-        }
-        async function confirmStartNewSession(e) {
-            e.preventDefault();
-            const fd = new FormData(e.target);
-            const err = document.getElementById('new-session-error');
-            const activeUser = state.users.find(u => u.id === state.loggedInUserId);
-            if (!activeUser || activeUser.role !== 'Administrator') {
-                if (err) { err.textContent = 'Only an Administrator can start a new session.'; err.classList.remove('hidden'); }
-                return;
-            }
-            const ok = await verifyPassword(fd.get('password'), activeUser.password || '');
-            if (!ok) {
-                if (err) { err.textContent = 'Incorrect Administrator password.'; err.classList.remove('hidden'); }
-                return;
-            }
-            const startDate = formatDateOnly(fd.get('sessionStartDate')) || formatDateOnly(new Date());
-            const carryDues = fd.get('carryForwardDues') === 'on';
-            const chargeReg = fd.get('chargeRegFee') === 'on';
-            if (typeof XLSX !== 'undefined') exportAllTabsExcel();
-            state.sessionStartDate = startDate;
-            state.carryForwardDuesInNewSession = carryDues;
-            state.chargeRegFeeInNewSession = chargeReg;
-            state.students.forEach(s => {
-                const total = Number(s.totalFee || 0);
-                const paid = Number(s.paidFee || 0);
-                const bal = Math.max(0, total - paid);
-                const adv = Math.max(0, paid - total);
-                const cls = state.classes.find(c => c.name === s.className);
-                const monthlyFee = cls ? Number(cls.tuitionFee || 0) : 0;
-                const regFee = (chargeReg && cls) ? Number(cls.registrationFee || 0) : 0;
-                const baseNewFee = monthlyFee + regFee;
-                if (carryDues) {
-                    s.previousDue = bal;
-                    s.previousDueDate = bal > 0 ? (formatDateOnly(s.nextDueDate) || startDate) : '';
-                    s.totalFee = baseNewFee + bal;
-                    s.paidFee = adv;
-                } else {
-                    s.previousDue = 0;
-                    s.previousDueDate = '';
-                    s.totalFee = baseNewFee;
-                    s.paidFee = 0;
-                }
-                s.manualDueDateLock = false;
-                s.nextDueDate = getEndOfMonthDate(startDate);
-            });
-            state.payments = [];
-            state.revertedPaymentIds = [];
-            recalculateAllStudentsDueDates();
-            saveState();
-            closeModal();
-            renderAll();
-            showToast(`New session started (${startDate})! Excel backup downloaded.`);
-        }
-        function toggleRolePermission(roleName, permKey, checked) {
-            const role = (state.roles || []).find(r => r.name === roleName);
-            if (!role) return;
-            if (!role.permissions) role.permissions = {};
-            role.permissions[permKey] = Boolean(checked);
-            saveState(); renderAll(); showToast(`Updated "${roleName}" permissions.`);
-        }
-        function renderRolesAdmin(sub) {
-            if (!sub) return;
-            const roles = Array.isArray(state.roles) ? state.roles : DEFAULT_DATA.roles;
-            sub.innerHTML = `
-                <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden text-xs">
-                    <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <h3 class="text-sm font-bold text-slate-900">Roles &amp; Permissions</h3>
-                            <p class="text-[11px] text-slate-500">Control what each role can view or edit across the portal.</p>
+                    <div class="bg-white rounded-2xl border border-cyan-200 p-5 shadow-xs space-y-3">
+                        <div class="border-b border-cyan-100 pb-3">
+                            <h3 class="text-sm font-bold text-cyan-900"><i class="fa-solid fa-headset mr-1.5"></i>7. Contact Us / Support Details</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Visible to <strong>all users</strong> (even on the Login screen) via the <strong>Contact Us</strong> button.</p>
                         </div>
-                        <button onclick="openAddRoleModal()" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-plus mr-1.5"></i>Add Custom Role</button>
+                        <form onsubmit="handleSaveContactSupport(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Support Phone / WhatsApp Number</label>
+                                <input name="phone" type="text" value="${((state.contactSupport && state.contactSupport.phone) || '').replace(/"/g, '&quot;')}" placeholder="e.g. +91 9876543210" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Support Email ID</label>
+                                <input name="email" type="email" value="${((state.contactSupport && state.contactSupport.email) || '').replace(/"/g, '&quot;')}" placeholder="e.g. support@demoacademy.com" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block font-semibold text-slate-700 mb-1">Support Note / Timing (Optional)</label>
+                                <input name="note" type="text" value="${((state.contactSupport && state.contactSupport.note) || '').replace(/"/g, '&quot;')}" placeholder="e.g. Available Mon–Sat, 9 AM – 7 PM for any portal support." class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                            </div>
+                            <div class="sm:col-span-2 flex justify-end pt-1">
+                                <button type="submit" class="px-5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-check mr-1.5"></i>Save Contact Details</button>
+                            </div>
+                        </form>
                     </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-xs">
-                            <thead class="bg-slate-50 text-slate-500 font-semibold">
-                                <tr>
-                                    <th class="px-4 py-3">Role Name</th>
-                                    ${PERMISSION_META.map(p => `<th class="px-3 py-3 text-center">${p.label}</th>`).join('')}
-                                    <th class="px-4 py-3 text-right">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                                ${roles.map(r => {
-                                    const perms = r.permissions || {};
-                                    const isAdminRole = r.name === 'Administrator';
-                                    return `<tr class="hover:bg-slate-50">
-                                        <td class="px-4 py-3 font-bold text-slate-900 whitespace-nowrap">
-                                            ${r.name}
-                                            ${r.isSystem ? `<span class="ml-1.5 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">System</span>` : ''}
-                                        </td>
-                                        ${PERMISSION_META.map(p => `<td class="px-3 py-3 text-center">
-                                            <input type="checkbox" ${perms[p.key] ? 'checked' : ''} ${isAdminRole ? 'disabled' : ''} onchange="toggleRolePermission('${r.name.replace(/'/g, "\\'")}', '${p.key}', this.checked)" class="w-4 h-4 rounded border-slate-300 text-brand-600 ${isAdminRole ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}">
-                                        </td>`).join('')}
-                                        <td class="px-4 py-3 text-right whitespace-nowrap">
-                                            ${!r.isSystem && !isAdminRole ? `<button onclick="deleteRole('${r.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Delete</button>` : `<span class="text-[11px] text-slate-400 font-semibold">${isAdminRole ? 'Full Access' : 'Protected'}</span>`}
-                                        </td>
-                                    </tr>`;
-                                }).join('')}
-                            </tbody>
-                        </table>
+                    <div class="bg-white rounded-2xl border border-emerald-200 p-5 shadow-xs space-y-3">
+                        <div class="border-b border-emerald-100 pb-3">
+                            <h3 class="text-sm font-bold text-emerald-900"><i class="fa-solid fa-file-invoice-dollar mr-1.5"></i>8. Customize Invoice / Receipt Design</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Choose which fields appear on printed/PDF receipts, plus the title, badge color, and footer note.</p>
+                        </div>
+                        <form onsubmit="handleSaveInvoiceCustomization(event)" class="space-y-3">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Receipt Title</label>
+                                    <input name="invoiceTitle" type="text" value="${(state.invoiceTitle || 'Fee Receipt').replace(/"/g, '&quot;')}" placeholder="Fee Receipt" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Receipt Badge Color</label>
+                                    <select name="headerColor" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">
+                                        <option value="emerald" ${ic.headerColor === 'emerald' ? 'selected' : ''}>Emerald Green</option>
+                                        <option value="indigo" ${ic.headerColor === 'indigo' ? 'selected' : ''}>Indigo</option>
+                                        <option value="blue" ${ic.headerColor === 'blue' ? 'selected' : ''}>Royal Blue</option>
+                                        <option value="rose" ${ic.headerColor === 'rose' ? 'selected' : ''}>Rose</option>
+                                        <option value="slate" ${ic.headerColor === 'slate' ? 'selected' : ''}>Slate Gray</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Receipt Footer Note</label>
+                                <input name="invoiceFooterNote" type="text" value="${(state.invoiceFooterNote || '').replace(/"/g, '&quot;')}" placeholder="e.g. Fees once paid are non-refundable." class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                            </div>
+                            <div class="flex flex-wrap gap-4 pt-1">
+                                <label class="inline-flex items-center gap-2 cursor-pointer"><input name="showLogo" type="checkbox" ${ic.showLogo !== false ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-emerald-600"><span class="font-semibold text-slate-700">Show Logo</span></label>
+                                <label class="inline-flex items-center gap-2 cursor-pointer"><input name="showWatermark" type="checkbox" ${ic.showWatermark !== false ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-emerald-600"><span class="font-semibold text-slate-700">Show Watermark</span></label>
+                                <label class="inline-flex items-center gap-2 cursor-pointer"><input name="showFatherName" type="checkbox" ${ic.showFatherName !== false ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-emerald-600"><span class="font-semibold text-slate-700">Show Father's Name</span></label>
+                                <label class="inline-flex items-center gap-2 cursor-pointer"><input name="showRollNo" type="checkbox" ${ic.showRollNo !== false ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-emerald-600"><span class="font-semibold text-slate-700">Show ${getRollLabel()}</span></label>
+                                <label class="inline-flex items-center gap-2 cursor-pointer"><input name="showPhone" type="checkbox" ${ic.showPhone !== false ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-emerald-600"><span class="font-semibold text-slate-700">Show Phone</span></label>
+                                <label class="inline-flex items-center gap-2 cursor-pointer"><input name="showNextDue" type="checkbox" ${ic.showNextDue !== false ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-emerald-600"><span class="font-semibold text-slate-700">Show Next Due Date</span></label>
+                                <label class="inline-flex items-center gap-2 cursor-pointer"><input name="showSignature" type="checkbox" ${ic.showSignature !== false ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-emerald-600"><span class="font-semibold text-slate-700">Show Signature</span></label>
+                            </div>
+                            <div class="flex justify-end pt-1">
+                                <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-check mr-1.5"></i>Save Invoice Design</button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             `;
