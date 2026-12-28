@@ -130,6 +130,7 @@
             <header class="h-16 bg-white/85 backdrop-blur-md border-b border-indigo-100/80 px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
                 <div class="flex items-center gap-3 min-w-0">
                     <button onclick="toggleSidebar(true)" class="lg:hidden p-2 rounded-xl text-indigo-700 hover:bg-indigo-50"><i class="fa-solid fa-bars"></i></button>
+                    <button onclick="toggleDesktopSidebar()" title="Hide/Show Left Sidebar" class="hidden lg:inline-flex p-2 rounded-xl text-indigo-700 hover:bg-indigo-50 transition"><i id="desktop-sidebar-toggle-icon" class="fa-solid fa-bars-staggered"></i></button>
                     <h2 id="page-title" class="text-lg font-extrabold bg-gradient-to-r from-indigo-700 via-fuchsia-600 to-rose-500 bg-clip-text text-transparent truncate">Dashboard</h2>
                 </div>
                 <div class="flex items-center gap-3">
@@ -172,6 +173,7 @@
         const LAST_ACTIVITY_KEY = 'apex_last_activity_at';
 
         let fbApp = null, fbDb = null, fbUnsubscribe = null, fbSubUnsubs = [], isApplyingRemoteUpdate = false;
+        let isPaymentTxnInFlight = false;
 
         const DEFAULT_DATA = {
             currentRole: 'Administrator',
@@ -199,6 +201,10 @@
             watermark: { enabled: true, type: 'text', text: '', imageDataUrl: '', color: '#1e1b4b', opacity: 6, size: 56, rotation: -28, fontFamily: 'Inter, sans-serif', fontWeight: '800', fontStyle: 'normal', uppercase: true },
             dueDateCycleDays: 30,
             feeBillingMode: 'advance',
+            examFeesEnabled: false,
+            lockExamFeesAfterPayment: true,
+            examFeeSchedule: [],
+            cancelledExams: [],
             sessionStartDate: '',
             chargeRegFeeInNewSession: false,
             carryForwardDuesInNewSession: true,
@@ -323,17 +329,59 @@
         let dashboardFilters = { search: '', className: 'All', batchName: 'All', paymentStatus: 'All', feeMonth: 'All' };
         let feeFilters = { fromDate: '', toDate: '' };
         let staffFilters = { search: '', role: 'All' };
+        let studentFilters = { search: '', className: 'All', batchName: 'All', paymentStatus: 'All' };
         let studentSortBy = 'id_asc';
+        let isDesktopSidebarHidden = false;
 
         function sortStudentsList(list) {
             return list.slice().sort((a, b) => {
                 if (studentSortBy === 'name_asc') return String(a.name || '').localeCompare(String(b.name || ''));
                 if (studentSortBy === 'name_desc') return String(b.name || '').localeCompare(String(a.name || ''));
+                if (studentSortBy === 'roll_asc') return String(a.rollNo || '').localeCompare(String(b.rollNo || ''), undefined, { numeric: true, sensitivity: 'base' });
+                if (studentSortBy === 'roll_desc') return String(b.rollNo || '').localeCompare(String(a.rollNo || ''), undefined, { numeric: true, sensitivity: 'base' });
+                if (studentSortBy === 'class_asc') {
+                    const clsCmp = String(a.className || '').localeCompare(String(b.className || ''), undefined, { numeric: true, sensitivity: 'base' });
+                    if (clsCmp !== 0) return clsCmp;
+                    return String(a.rollNo || a.name || '').localeCompare(String(b.rollNo || b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+                }
                 if (studentSortBy === 'id_desc') return String(b.id || '').localeCompare(String(a.id || ''), undefined, { numeric: true, sensitivity: 'base' });
                 return String(a.id || '').localeCompare(String(b.id || ''), undefined, { numeric: true, sensitivity: 'base' });
             });
         }
         function setStudentSort(val) { studentSortBy = val; renderStudents(document.getElementById('main-content')); }
+        function setStudentFilter(key, value) {
+            studentFilters[key] = value;
+            if (key === 'className' && value !== 'All') {
+                const validBatches = state.batches.filter(b => b.className === value).map(b => b.name);
+                if (!validBatches.includes(studentFilters.batchName)) studentFilters.batchName = 'All';
+            }
+            renderStudents(document.getElementById('main-content'));
+        }
+        function resetStudentFilters() {
+            studentFilters = { search: '', className: 'All', batchName: 'All', paymentStatus: 'All' };
+            renderStudents(document.getElementById('main-content'));
+        }
+        function handleStudentSearchInput(el) {
+            studentFilters.search = el.value;
+            window._studentSearchCursorPos = el.selectionStart;
+            clearTimeout(window._studentSearchTimer);
+            window._studentSearchTimer = setTimeout(() => {
+                window._restoreStudentSearchFocus = true;
+                renderStudents(document.getElementById('main-content'));
+            }, 200);
+        }
+        function toggleDesktopSidebar() {
+            isDesktopSidebarHidden = !isDesktopSidebarHidden;
+            const sb = document.getElementById('sidebar');
+            const icon = document.getElementById('desktop-sidebar-toggle-icon');
+            if (sb) {
+                sb.classList.toggle('lg:hidden', isDesktopSidebarHidden);
+                sb.classList.toggle('lg:translate-x-0', !isDesktopSidebarHidden);
+            }
+            if (icon) {
+                icon.className = isDesktopSidebarHidden ? 'fa-solid fa-bars' : 'fa-solid fa-bars-staggered';
+            }
+        }
 
         function convertGoogleDriveUrl(url) {
             if (!url) return '';
@@ -400,13 +448,20 @@
         }
         function getNextTransactionId() {
             let max = 500;
-            state.payments.forEach(p => { const m = String(p.id || '').match(/(\d+)$/); if (m) max = Math.max(max, parseInt(m[1], 10)); });
+            state.payments.forEach(p => {
+                const m = String((p && p.id) || '').match(/(\d+)$/);
+                if (m) max = Math.max(max, parseInt(m[1], 10));
+            });
+            (Array.isArray(state.revertedPaymentIds) ? state.revertedPaymentIds : []).forEach(id => {
+                const m = String(id || '').match(/(\d+)$/);
+                if (m) max = Math.max(max, parseInt(m[1], 10));
+            });
             return 'TXN-' + (max + 1);
         }
         function getNextStudentId() {
             let max = 0;
             state.students.forEach(s => { const m = String(s.id || '').match(/(\d+)$/); if (m) max = Math.max(max, parseInt(m[1], 10)); });
-            return 'S' + String(max + 1).padStart(2, '0');
+            return String(max + 1);
         }
         function getNextClassId() {
             let max = 10;
@@ -451,6 +506,33 @@
             if (!student) return 0;
             return Math.max(0, Number(student.paidFee || 0) - Number(student.totalFee || 0));
         }
+        function getCarryForwardCreditBeforeMonth(student, targetMonthLabel) {
+            if (!student || !targetMonthLabel) return 0;
+            const targetDate = new Date('1 ' + targetMonthLabel);
+            if (isNaN(targetDate.getTime())) return 0;
+            const targetMs = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1).getTime();
+            const cleanJoin = getEffectiveStartDate(student.joinedDate);
+            const start = cleanJoin ? new Date(cleanJoin + 'T00:00:00') : new Date();
+            const startDate = isNaN(start.getTime()) ? new Date(targetDate.getFullYear(), targetDate.getMonth(), 1) : new Date(start.getFullYear(), start.getMonth(), 1);
+            if (startDate.getTime() >= targetMs) return 0;
+            const studentPayments = state.payments.filter(p => p.studentId === student.id);
+            let carryCredit = 0;
+            const cursor = new Date(startDate);
+            while (cursor.getTime() < targetMs) {
+                const label = cursor.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+                const monthFee = getStudentFeeForMonth(student, label);
+                const matchedPayments = studentPayments.filter(p => getPaymentCoveredMonths(p).includes(label));
+                const directPaid = Math.round(matchedPayments.reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+                const available = directPaid + carryCredit;
+                if (monthFee > 0) {
+                    carryCredit = Math.max(0, available - monthFee);
+                } else {
+                    carryCredit = available;
+                }
+                cursor.setMonth(cursor.getMonth() + 1);
+            }
+            return Math.round(carryCredit);
+        }
         function recalculateAllStudentsDueDates() {
             state.students.forEach(s => {
                 if (s.manualDueDateLock && s.nextDueDate) {
@@ -459,6 +541,8 @@
                 }
                 const prevDue = Number(s.previousDue || 0);
                 const paidAmt = Number(s.paidFee || 0);
+                const totalAmt = Number(s.totalFee || 0);
+                const overallBal = Math.max(0, totalAmt - paidAmt);
                 if (prevDue > 0 && paidAmt < prevDue) {
                     const oldDue = formatDateOnly(s.previousDueDate) || getEndOfMonthDate(s.joinedDate);
                     s.previousDueDate = oldDue;
@@ -471,21 +555,29 @@
                     const baseDate = (state.sessionStartDate && cleanJoin && cleanJoin < state.sessionStartDate)
                         ? state.sessionStartDate
                         : (cleanJoin || state.sessionStartDate || formatDateOnly(new Date()));
-                    s.nextDueDate = getEndOfMonthDate(baseDate);
+                    if (totalAmt > 0 && paidAmt >= totalAmt) {
+                        s.nextDueDate = getEndOfNextMonthDate(getStudentMonthLabelFromDate(baseDate), 1);
+                    } else {
+                        s.nextDueDate = getEndOfMonthDate(baseDate);
+                    }
                     return;
                 }
-                const schedule = getStudentMonthlySchedule(s).slice().reverse();
-                const firstUnpaid = schedule.find(m => m.status !== 'Paid');
-                if (firstUnpaid) {
-                    s.nextDueDate = getEndOfNextMonthDate(firstUnpaid.month, 0);
-                    return;
+                if (overallBal > 0) {
+                    const schedule = getStudentMonthlySchedule(s).slice().reverse();
+                    const firstUnpaid = schedule.find(m => m.status !== 'Paid');
+                    if (firstUnpaid) {
+                        s.nextDueDate = getEndOfNextMonthDate(firstUnpaid.month, 0);
+                        return;
+                    }
                 }
                 const coveredMonthsSet = new Set();
                 txns.forEach(p => getPaymentCoveredMonths(p).forEach(m => { if (m) coveredMonthsSet.add(m); }));
                 const partialFutureMonths = [];
                 coveredMonthsSet.forEach(m => {
                     const monthFee = getStudentFeeForMonth(s, m);
-                    const paidForM = Math.round(txns.filter(p => getPaymentCoveredMonths(p).includes(m)).reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+                    const directPaidForM = Math.round(txns.filter(p => getPaymentCoveredMonths(p).includes(m)).reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+                    const carryForM = getCarryForwardCreditBeforeMonth(s, m);
+                    const paidForM = directPaidForM + carryForM;
                     if (monthFee > 0 && paidForM < monthFee) {
                         partialFutureMonths.push(m);
                     }
@@ -504,6 +596,26 @@
                         latestNextDue = candidate;
                     }
                 });
+                if (overallBal === 0 && totalAmt > 0) {
+                    const curNextDue = getEndOfNextMonthDate(getCurrentMonthLabel(), 1);
+                    if (!latestNextDue || latestNextDue < curNextDue) {
+                        latestNextDue = curNextDue;
+                    }
+                    let probeDate = new Date(latestNextDue + 'T00:00:00');
+                    let safety = 0;
+                    while (!isNaN(probeDate.getTime()) && safety < 24) {
+                        const probeLabel = probeDate.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+                        const probeCredit = getCarryForwardCreditBeforeMonth(s, probeLabel);
+                        const probeFee = getStudentFeeForMonth(s, probeLabel);
+                        if (probeFee > 0 && probeCredit >= probeFee) {
+                            latestNextDue = getEndOfNextMonthDate(probeLabel, 1);
+                            probeDate = new Date(latestNextDue + 'T00:00:00');
+                        } else {
+                            break;
+                        }
+                        safety++;
+                    }
+                }
                 s.nextDueDate = latestNextDue || getEndOfMonthDate(getEffectiveStartDate(s.joinedDate));
             });
         }
@@ -576,10 +688,22 @@
                 state.chargeRegFeeInNewSession &&
                 monthLabel === getStudentMonthLabelFromDate(state.sessionStartDate)
             );
+            const waived = (student.waivedFeeByMonth && Number(student.waivedFeeByMonth[monthLabel] || 0)) || 0;
             if (reg > 0 && (isNewAdmissionMonth || isSessionRenewal)) {
-                return Math.max(0, tuition + reg - discount);
+                return Math.max(0, tuition + reg - discount - waived);
             }
-            return tuition;
+            let examFeeTotal = 0;
+            if (state.examFeesEnabled && Array.isArray(state.examFeeSchedule)) {
+                state.examFeeSchedule.forEach(ex => {
+                    if (ex && ex.month === monthLabel && Number(ex.fee || 0) > 0) {
+                        const targetClass = (ex.className || 'All').trim();
+                        if (targetClass === 'All' || targetClass === student.className) {
+                            examFeeTotal += Number(ex.fee || 0);
+                        }
+                    }
+                });
+            }
+            return Math.max(0, tuition + examFeeTotal - waived);
         }
         function findDuplicatePaidMonths(studentId, startMonthLabel, monthsCount = 1) {
             const requested = getCoveredMonthsArray(startMonthLabel, monthsCount);
@@ -590,7 +714,8 @@
                 const matching = studentPayments.filter(p => getPaymentCoveredMonths(p).includes(m));
                 if (!matching.length) return;
                 const monthFee = getStudentFeeForMonth(student, m);
-                const paidForMonth = Math.round(matching.reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+                const directPaidForMonth = Math.round(matching.reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+                const paidForMonth = directPaidForMonth + getCarryForwardCreditBeforeMonth(student, m);
                 const remainingForMonth = monthFee > 0 ? Math.max(0, monthFee - paidForMonth) : 0;
                 if (monthFee > 0 && remainingForMonth === 0 && paidForMonth >= monthFee) {
                     conflicts.push({ month: m, receiptId: matching[matching.length - 1].id });
@@ -622,16 +747,25 @@
             });
             const schedule = [];
             const cursor = new Date(startDate);
+            let runningCredit = 0;
             while (cursor <= endDate) {
                 const label = cursor.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
                 const monthFee = getStudentFeeForMonth(student, label);
                 const matchedPayments = studentPayments.filter(p => getPaymentCoveredMonths(p).includes(label));
-                const paidAmount = Math.round(matchedPayments.reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+                const directPaid = Math.round(matchedPayments.reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+                const paidWithCredit = directPaid + runningCredit;
+                const appliedCredit = Math.min(runningCredit, Math.max(0, monthFee - directPaid));
+                const paidAmount = monthFee > 0 ? Math.min(monthFee, paidWithCredit) : paidWithCredit;
+                if (monthFee > 0) {
+                    runningCredit = Math.max(0, paidWithCredit - monthFee);
+                } else {
+                    runningCredit = paidWithCredit;
+                }
                 const lastPayment = matchedPayments.length ? matchedPayments[matchedPayments.length - 1] : null;
                 let status = 'Due';
-                if (monthFee > 0 && paidAmount >= monthFee) status = 'Paid';
-                else if (paidAmount > 0 && paidAmount < monthFee) status = 'Partial Paid';
-                schedule.push({ month: label, fee: monthFee, paidAmount, balance: Math.max(0, monthFee - paidAmount), status, isPaid: status === 'Paid', receiptId: lastPayment ? lastPayment.id : null, paidDate: lastPayment ? formatDateOnly(lastPayment.date) : null });
+                if (monthFee === 0 || (monthFee > 0 && paidWithCredit >= monthFee)) status = 'Paid';
+                else if (paidWithCredit > 0 && paidWithCredit < monthFee) status = 'Partial Paid';
+                schedule.push({ month: label, fee: monthFee, paidAmount, appliedCredit, balance: Math.max(0, monthFee - paidAmount), status, isPaid: status === 'Paid', receiptId: lastPayment ? lastPayment.id : null, paidDate: lastPayment ? formatDateOnly(lastPayment.date) : null });
                 cursor.setMonth(cursor.getMonth() + 1);
             }
             if (Number(student.previousDue || 0) > 0) {
@@ -661,10 +795,11 @@
         }
         function hasPartialPaidMonth(student) {
             if (!student) return false;
-            const schedulePartial = getStudentMonthlySchedule(student).some(m => m.status === 'Partial Paid');
-            if (schedulePartial) return true;
             const totalFee = Number(student.totalFee || 0);
             const paidFee = Number(student.paidFee || 0);
+            if (totalFee > 0 && paidFee >= totalFee) return false;
+            const schedulePartial = getStudentMonthlySchedule(student).some(m => m.status === 'Partial Paid');
+            if (schedulePartial) return true;
             return paidFee > 0 && paidFee < totalFee;
         }
         function getStudentTotalBilled(student) {
@@ -676,7 +811,27 @@
             const discount = cls ? Number(cls.defaultDiscount || 0) : 0;
             const isOldStudent = Boolean(state.sessionStartDate && formatDateOnly(student.joinedDate) < state.sessionStartDate);
             const applyReg = regFee > 0 && (!isOldStudent || state.chargeRegFeeInNewSession);
-            const expectedTotal = Math.max(0, (getMonthsElapsed(student.joinedDate) * monthlyFee) + (applyReg ? regFee - discount : 0));
+            let examFeeTotal = 0;
+            if (state.examFeesEnabled && Array.isArray(state.examFeeSchedule)) {
+                const cleanJoin = getEffectiveStartDate(student.joinedDate);
+                const startDate = cleanJoin ? new Date(cleanJoin + 'T00:00:00') : new Date();
+                const now = new Date();
+                const cur = isNaN(startDate.getTime()) ? new Date(now.getFullYear(), now.getMonth(), 1) : new Date(startDate.getFullYear(), startDate.getMonth(), 1);
+                const end = new Date(now.getFullYear(), now.getMonth(), 1);
+                while (cur <= end) {
+                    const mLabel = cur.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+                    state.examFeeSchedule.forEach(ex => {
+                        if (ex && ex.month === mLabel && Number(ex.fee || 0) > 0) {
+                            const targetClass = (ex.className || 'All').trim();
+                            if (targetClass === 'All' || targetClass === student.className) {
+                                examFeeTotal += Number(ex.fee || 0);
+                            }
+                        }
+                    });
+                    cur.setMonth(cur.getMonth() + 1);
+                }
+            }
+            const expectedTotal = Math.max(0, (getMonthsElapsed(student.joinedDate) * monthlyFee) + examFeeTotal + (applyReg ? regFee - discount : 0));
             return Math.max(Number(student.totalFee || 0), expectedTotal + Number(student.previousDue || 0));
         }
         function getStudentMonthTotals(student, monthLabel) {
@@ -687,7 +842,9 @@
             }
             const monthFee = getStudentFeeForMonth(student, monthLabel);
             const studentPayments = state.payments.filter(p => p.studentId === student.id && getPaymentCoveredMonths(p).includes(monthLabel));
-            const paidForMonth = Math.round(studentPayments.reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+            const directPaidForMonth = Math.round(studentPayments.reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+            const carryForMonth = getCarryForwardCreditBeforeMonth(student, monthLabel);
+            const paidForMonth = directPaidForMonth + carryForMonth;
             const balForMonth = Math.max(0, monthFee - paidForMonth);
             return { total: monthFee, paid: paidForMonth, bal: balForMonth, isPartial: paidForMonth > 0 && balForMonth > 0 };
         }
@@ -720,9 +877,19 @@
                 if (!monthlyFee) return;
                 const expectedTotal = getStudentTotalBilled(s);
                 if (expectedTotal > Number(s.totalFee || 0)) { s.totalFee = expectedTotal; updatedCount++; }
+                if (!isPaymentTxnInFlight && Array.isArray(state.payments)) {
+                    const actualPaid = state.payments
+                        .filter(p => p.studentId === s.id)
+                        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                    if (Number(s.paidFee || 0) !== actualPaid) {
+                        s.paidFee = actualPaid;
+                        updatedCount++;
+                    }
+                }
             });
+            recalculateAllStudentsDueDates();
             if (updatedCount > 0) saveState();
-            if (showFeedback) { renderAll(); showToast(updatedCount > 0 ? `Updated monthly billed fees for ${updatedCount} student(s).` : 'All student billed fees are already up to date.'); }
+            if (showFeedback) { renderAll(); showToast(updatedCount > 0 ? `Updated monthly billed fees & synced ${updatedCount} student(s).` : 'All student billed fees are already up to date.'); }
             return updatedCount;
         }
 
@@ -838,6 +1005,10 @@
                 contactFieldMode: state.contactFieldMode || 'mobile',
                 defaultReminderChannel: state.defaultReminderChannel || 'whatsapp',
                 dueDateCycleDays: state.dueDateCycleDays || 30, feeBillingMode: state.feeBillingMode || 'advance',
+                examFeesEnabled: Boolean(state.examFeesEnabled),
+                lockExamFeesAfterPayment: state.lockExamFeesAfterPayment !== false,
+                examFeeSchedule: Array.isArray(state.examFeeSchedule) ? state.examFeeSchedule : [],
+                cancelledExams: Array.isArray(state.cancelledExams) ? state.cancelledExams : [],
                 sessionStartDate: state.sessionStartDate || '', chargeRegFeeInNewSession: Boolean(state.chargeRegFeeInNewSession),
                 carryForwardDuesInNewSession: state.carryForwardDuesInNewSession !== false,
                 remindersEnabled: state.remindersEnabled !== false, defaultReminderDays: state.defaultReminderDays || 7,
@@ -853,34 +1024,38 @@
         function getSyncPayload() {
             return getSettingsPayload();
         }
-        // Atomic Firestore transaction helper for single-student or payment updates (ACID-safe)
         async function runStudentPaymentTransaction(studentId, paymentObj) {
             if (!isFirebaseConnected() || !fbDb) return;
+            isPaymentTxnInFlight = true;
             const stRef = getSubCollectionRef('students').doc(String(studentId));
             const payRef = paymentObj ? getSubCollectionRef('payments').doc(String(paymentObj.id)) : null;
             try {
-                await fbDb.runTransaction(async (tx) => {
-                    const stSnap = await tx.get(stRef);
-                    const localSt = state.students.find(x => x.id === studentId);
-                    if (stSnap.exists) {
-                        const remoteData = stSnap.data();
-                        const newPaid = Number(remoteData.paidFee || 0) + (paymentObj ? Number(paymentObj.amount || 0) : 0);
-                        tx.update(stRef, {
-                            ...(localSt || {}),
-                            paidFee: newPaid,
-                            updatedAt: new Date().toISOString()
-                        });
-                    } else if (localSt) {
-                        tx.set(stRef, { ...localSt, updatedAt: new Date().toISOString() });
-                    }
-                    if (payRef && paymentObj) {
-                        tx.set(payRef, { ...paymentObj, updatedAt: new Date().toISOString() });
-                    }
-                });
+                const localSt = state.students.find(x => x.id === studentId);
+                const exactPaid = state.payments
+                    .filter(p => p.studentId === studentId)
+                    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                const batch = fbDb.batch();
+                if (localSt) {
+                    batch.set(stRef, {
+                        ...localSt,
+                        paidFee: exactPaid,
+                        updatedAt: new Date().toISOString()
+                    }, { merge: true });
+                }
+                if (payRef && paymentObj) {
+                    batch.set(payRef, {
+                        ...paymentObj,
+                        updatedAt: new Date().toISOString()
+                    }, { merge: true });
+                }
+                await batch.commit();
                 updateSyncIndicator('synced', 'Firebase Live');
             } catch (err) {
-                console.error('Transaction failed:', err);
+                console.error('Payment batch save failed:', err);
                 updateSyncIndicator('error', 'Sync Error');
+                showToast('Payment sync failed! Check Firebase rules or internet.', 'error');
+            } finally {
+                isPaymentTxnInFlight = false;
             }
         }
         async function syncCollectionBatch(colName, items) {
@@ -898,7 +1073,7 @@
             await batch.commit();
         }
         function applyRemoteSnapshot(data) {
-            if (!data || typeof data !== 'object') return false;
+            if (!data || typeof data !== 'object' || isPaymentTxnInFlight) return false;
             const revertedSet = new Set(Array.isArray(state.revertedPaymentIds) ? state.revertedPaymentIds : []);
             if (Array.isArray(data.revertedPaymentIds)) data.revertedPaymentIds.forEach(id => { if (id) revertedSet.add(String(id)); });
             state.revertedPaymentIds = Array.from(revertedSet);
@@ -923,6 +1098,10 @@
                 if (data.defaultReminderChannel) state.defaultReminderChannel = data.defaultReminderChannel;
                 if (data.dueDateCycleDays !== undefined) state.dueDateCycleDays = Number(data.dueDateCycleDays) || 30;
                 if (data.feeBillingMode) state.feeBillingMode = data.feeBillingMode;
+                if (data.examFeesEnabled !== undefined) state.examFeesEnabled = Boolean(data.examFeesEnabled);
+                if (data.lockExamFeesAfterPayment !== undefined) state.lockExamFeesAfterPayment = Boolean(data.lockExamFeesAfterPayment);
+                if (Array.isArray(data.examFeeSchedule)) state.examFeeSchedule = data.examFeeSchedule;
+                if (Array.isArray(data.cancelledExams)) state.cancelledExams = data.cancelledExams;
                 if (data.sessionStartDate !== undefined) state.sessionStartDate = data.sessionStartDate || '';
                 if (data.chargeRegFeeInNewSession !== undefined) state.chargeRegFeeInNewSession = Boolean(data.chargeRegFeeInNewSession);
                 if (data.carryForwardDuesInNewSession !== undefined) state.carryForwardDuesInNewSession = Boolean(data.carryForwardDuesInNewSession);
@@ -932,7 +1111,6 @@
                 if (data.batchReminderDays && typeof data.batchReminderDays === 'object') state.batchReminderDays = data.batchReminderDays;
                 if (data.autoLogoutEnabled !== undefined) state.autoLogoutEnabled = Boolean(data.autoLogoutEnabled);
                 if (data.autoLogoutMinutes !== undefined) state.autoLogoutMinutes = Math.max(1, Number(data.autoLogoutMinutes) || 30);
-                // Backward compatibility for legacy root arrays if present
                 if (Array.isArray(data.classes) && data.storageMode !== 'subcollections_v2') state.classes = data.classes;
                 if (Array.isArray(data.batches) && data.storageMode !== 'subcollections_v2') state.batches = data.batches;
                 if (Array.isArray(data.students) && data.storageMode !== 'subcollections_v2') state.students = data.students;
@@ -966,17 +1144,18 @@
                 updateSyncIndicator('syncing', 'Connecting...');
                 fbUnsubscribe = docRef.onSnapshot(
                     (snap) => {
+                        if (isPaymentTxnInFlight) return;
                         if (snap.exists) { applyRemoteSnapshot(snap.data()); updateSyncIndicator('synced', 'Firebase Live'); applyInstituteBranding(); if (state.isAuthenticated && document.getElementById('modal-overlay').classList.contains('hidden')) renderAll(); }
                         else { updateSyncIndicator('synced', 'Firebase Ready'); syncDatabaseNow(true); }
                     },
                     (err) => { console.error('Firestore listener error:', err); updateSyncIndicator('error', err && err.code === 'permission-denied' ? 'Permission Denied' : 'Firebase Error'); }
                 );
-                // Real-time listeners for ACID-safe Sub-Collections
                 const subCols = ['students', 'payments', 'classes', 'batches'];
                 subCols.forEach(colName => {
                     const colRef = getSubCollectionRef(colName);
                     if (!colRef) return;
                     const unsub = colRef.onSnapshot((qs) => {
+                        if (isPaymentTxnInFlight) return;
                         const list = [];
                         qs.forEach(d => list.push(d.data()));
                         if (list.length === 0 && qs.metadata && qs.metadata.fromCache) return;
@@ -1002,8 +1181,12 @@
         }
         function scheduleAutoSync() { clearTimeout(window._autoSyncTimer); updateSyncIndicator('syncing', 'Auto-syncing...'); window._autoSyncTimer = setTimeout(() => { window._autoSyncTimer = null; syncDatabaseNow(true); }, 600); }
         function toggleAutoSync(enabled) { state.sheetConfig.autoSync = Boolean(enabled); saveState(true); renderAll(); showToast(enabled ? 'Firebase Live Sync enabled.' : 'Firebase Live Sync paused.'); }
-        function addDaysToDate(dateStr, days) { const clean = formatDateOnly(dateStr); const d = clean ? new Date(clean + 'T00:00:00') : new Date(); d.setDate(d.getDate() + Number(days || 30)); return d.toISOString().slice(0, 10); }
-        // Currency is permanently fixed to INR (₹)
+        function addDaysToDate(dateStr, days) {
+            const clean = formatDateOnly(dateStr);
+            const d = clean ? new Date(clean + 'T00:00:00') : new Date();
+            d.setDate(d.getDate() + Number(days || 30));
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
         function formatINR(num) { return '₹' + Number(num || 0).toLocaleString('en-IN'); }
         function showToast(msg, type = 'success') {
             const el = document.getElementById('toast');
@@ -1086,16 +1269,35 @@
 
         function renderStudents(container) {
             const canEditStudents = hasPermission('canEditStudents'), canCollectFees = hasPermission('canCollectFees');
-            const gLabel = getGroupLabel(false), cLabel = getClassLabel(false), sLabel = getStudentLabel(false), sPlural = getStudentLabel(true), rLabel = getRollLabel();
+            const gLabel = getGroupLabel(false), gPlural = getGroupLabel(true), cLabel = getClassLabel(false), cPlural = getClassLabel(true), sLabel = getStudentLabel(false), sPlural = getStudentLabel(true), rLabel = getRollLabel();
             const showFather = Boolean(state.showFatherNameCol), showMobile = state.showMobileCol !== false;
-            const sortedStudents = sortStudentsList(state.students);
+            const q = (studentFilters.search || '').trim().toLowerCase();
+            const filtered = state.students.filter(s => {
+                const bal = Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
+                const adv = getStudentAdvanceAmount(s);
+                const overdue = isStudentOverdue(s, bal);
+                return (!q || (s.name || '').toLowerCase().includes(q) || (s.id || '').toLowerCase().includes(q) || (s.rollNo || '').toLowerCase().includes(q) || (s.phone || '').toLowerCase().includes(q)) &&
+                    (studentFilters.className === 'All' || s.className === studentFilters.className) &&
+                    (studentFilters.batchName === 'All' || s.batchName === studentFilters.batchName) &&
+                    (studentFilters.paymentStatus === 'All' || (studentFilters.paymentStatus === 'Paid' && bal === 0) || (studentFilters.paymentStatus === 'Advance Paid' && adv > 0) || (studentFilters.paymentStatus === 'Pending' && bal > 0) || (studentFilters.paymentStatus === 'Overdue' && overdue));
+            });
+            const hasActiveStudentFilters = q || studentFilters.className !== 'All' || studentFilters.batchName !== 'All' || studentFilters.paymentStatus !== 'All';
+            const sortedStudents = sortStudentsList(filtered);
             container.innerHTML = `
                 <div class="space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
-                        <h1 class="text-xl font-extrabold text-slate-900">${sPlural}</h1>
+                        <h1 class="text-xl font-extrabold text-slate-900">${sPlural} <span class="text-xs font-normal text-slate-400">(${sortedStudents.length})</span></h1>
                         <div class="flex flex-wrap items-center gap-2">
-                            <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-sm"><i class="fa-solid fa-arrow-down-short-wide text-slate-400 text-xs"></i><select onchange="setStudentSort(this.value)" class="text-xs font-semibold text-slate-700 bg-transparent focus:outline-none cursor-pointer"><option value="id_asc" ${studentSortBy === 'id_asc' ? 'selected' : ''}>ID (Asc)</option><option value="id_desc" ${studentSortBy === 'id_desc' ? 'selected' : ''}>ID (Desc)</option><option value="name_asc" ${studentSortBy === 'name_asc' ? 'selected' : ''}>Name (A–Z)</option><option value="name_desc" ${studentSortBy === 'name_desc' ? 'selected' : ''}>Name (Z–A)</option></select></div>
+                            <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-sm"><i class="fa-solid fa-arrow-down-short-wide text-slate-400 text-xs"></i><select onchange="setStudentSort(this.value)" class="text-xs font-semibold text-slate-700 bg-transparent focus:outline-none cursor-pointer"><option value="id_asc" ${studentSortBy === 'id_asc' ? 'selected' : ''}>ID (Asc)</option><option value="id_desc" ${studentSortBy === 'id_desc' ? 'selected' : ''}>ID (Desc)</option><option value="roll_asc" ${studentSortBy === 'roll_asc' ? 'selected' : ''}>${rLabel} (Asc)</option><option value="roll_desc" ${studentSortBy === 'roll_desc' ? 'selected' : ''}>${rLabel} (Desc)</option><option value="class_asc" ${studentSortBy === 'class_asc' ? 'selected' : ''}>${cLabel} (A–Z)</option><option value="name_asc" ${studentSortBy === 'name_asc' ? 'selected' : ''}>Name (A–Z)</option><option value="name_desc" ${studentSortBy === 'name_desc' ? 'selected' : ''}>Name (Z–A)</option></select></div>
                             ${canEditStudents ? `<button onclick="openPromoteClassModal()" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-graduation-cap mr-1.5"></i>Promote ${cLabel}</button><button onclick="openImportStudentsModal()" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-file-excel text-emerald-600 mr-1.5"></i>Import Excel</button><button onclick="openAddStudentModal()" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-plus mr-1.5"></i>Add ${sLabel}</button>` : ''}
+                        </div>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                            <div class="lg:col-span-2"><label class="block text-[11px] font-semibold text-slate-500 mb-1">Search ${sLabel}</label><div class="relative"><i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i><input id="student-search-input" type="text" value="${(studentFilters.search || '').replace(/"/g, '&quot;')}" oninput="handleStudentSearchInput(this)" placeholder="Search by name, ID, ${rLabel}, or phone..." class="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"></div></div>
+                            <div><label class="block text-[11px] font-semibold text-slate-500 mb-1">${cLabel}</label><select onchange="setStudentFilter('className', this.value)" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white"><option value="All" ${studentFilters.className === 'All' ? 'selected' : ''}>All ${cPlural}</option>${state.classes.map(c => `<option value="${c.name}" ${studentFilters.className === c.name ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div>
+                            <div><label class="block text-[11px] font-semibold text-slate-500 mb-1">${gLabel}</label><select onchange="setStudentFilter('batchName', this.value)" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white"><option value="All" ${studentFilters.batchName === 'All' ? 'selected' : ''}>All ${gPlural}</option>${state.batches.filter(b => studentFilters.className === 'All' || b.className === studentFilters.className).map(b => `<option value="${b.name}" ${studentFilters.batchName === b.name ? 'selected' : ''}>${b.name}</option>`).join('')}</select></div>
+                            <div class="flex gap-2"><div class="flex-1"><label class="block text-[11px] font-semibold text-slate-500 mb-1">Status</label><select onchange="setStudentFilter('paymentStatus', this.value)" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white"><option value="All" ${studentFilters.paymentStatus === 'All' ? 'selected' : ''}>All Status</option><option value="Paid" ${studentFilters.paymentStatus === 'Paid' ? 'selected' : ''}>Paid</option><option value="Advance Paid" ${studentFilters.paymentStatus === 'Advance Paid' ? 'selected' : ''}>Advance Paid</option><option value="Pending" ${studentFilters.paymentStatus === 'Pending' ? 'selected' : ''}>Pending</option><option value="Overdue" ${studentFilters.paymentStatus === 'Overdue' ? 'selected' : ''}>Overdue (7+ days)</option></select></div>${hasActiveStudentFilters ? `<button onclick="resetStudentFilters()" title="Reset Filters" class="px-3 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl"><i class="fa-solid fa-rotate-left"></i></button>` : ''}</div>
                         </div>
                     </div>
                     <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-left text-xs">
@@ -1116,10 +1318,15 @@
                                 <td class="px-3 py-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badge.cls}">${badge.label}</span></td>
                                 <td class="px-3 py-3 text-right whitespace-nowrap">${canCollectFees ? getPayActionButton(s) : '—'}</td>
                             </tr>`;
-                        }).join('') : `<tr><td colspan="${8 + (showFather ? 1 : 0) + (showMobile ? 1 : 0)}" class="px-4 py-8 text-center text-slate-400">No ${sPlural.toLowerCase()} enrolled yet. Click <strong>Add ${sLabel}</strong> or <strong>Import Excel</strong> to get started.</td></tr>`}</tbody>
+                        }).join('') : `<tr><td colspan="${8 + (showFather ? 1 : 0) + (showMobile ? 1 : 0)}" class="px-4 py-8 text-center text-slate-400">${hasActiveStudentFilters ? `No ${sPlural.toLowerCase()} match the selected filters.` : `No ${sPlural.toLowerCase()} enrolled yet. Click <strong>Add ${sLabel}</strong> or <strong>Import Excel</strong> to get started.`}</td></tr>`}</tbody>
                     </table></div></div>
                 </div>
             `;
+            if (window._restoreStudentSearchFocus) {
+                window._restoreStudentSearchFocus = false;
+                const inp = document.getElementById('student-search-input');
+                if (inp) { inp.focus(); const pos = typeof window._studentSearchCursorPos === 'number' ? window._studentSearchCursorPos : inp.value.length; inp.setSelectionRange(pos, pos); }
+            }
         }
 
         function renderStudentProfile(container, studentId) {
@@ -1156,11 +1363,11 @@
                         <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between"><h3 class="text-sm font-bold text-slate-900">Month-Wise Fee Breakdown</h3><span class="text-[11px] font-medium text-slate-500">${monthlySchedule.filter(m => m.status !== 'Paid').length} due/partial month(s)</span></div>
                         <div class="overflow-x-auto"><table class="w-full text-left text-xs">
                             <thead class="bg-slate-50 text-slate-500 font-semibold"><tr><th class="px-4 py-2.5">Month</th><th class="px-4 py-2.5">Monthly Fee</th><th class="px-4 py-2.5">Status</th><th class="px-4 py-2.5">Receipt / Paid Date</th><th class="px-4 py-2.5 text-right">Action</th></tr></thead>
-                            <tbody class="divide-y divide-slate-100">${monthlySchedule.length ? monthlySchedule.map(m => `<tr class="hover:bg-slate-50"><td class="px-4 py-2.5 font-semibold text-slate-800">${m.month}</td><td class="px-4 py-2.5 font-medium text-slate-700">${formatINR(m.fee)}${m.status === 'Partial Paid' ? `<p class="text-[10px] text-amber-700">Paid: ${formatINR(m.paidAmount)} • Due: ${formatINR(m.balance)}</p>` : ''}</td><td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${m.status === 'Paid' ? 'bg-emerald-50 text-emerald-700' : (m.status === 'Partial Paid' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700')}">${m.status}</span></td><td class="px-4 py-2.5 text-slate-500 font-mono text-[11px]">${m.receiptId ? `${m.receiptId} • ${m.paidDate}` : '—'}</td><td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">${m.status === 'Paid' ? `<button onclick="openPrintInvoiceModal('${m.receiptId}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold"><i class="fa-solid fa-print mr-1"></i>Invoice</button>` : `${m.receiptId ? `<button onclick="openPrintInvoiceModal('${m.receiptId}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold"><i class="fa-solid fa-print mr-1"></i>Invoice</button>` : ''}${canCollectFees ? `<button onclick="openCollectFeeModal('${s.id}', '${m.month}')" class="px-2.5 py-1 rounded-lg ${m.status === 'Partial Paid' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-700 hover:bg-emerald-800'} text-white font-semibold">${m.status === 'Partial Paid' ? 'Pay Due' : 'Pay Fee'}</button>` : ''}`}</td></tr>`).join('') : `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">No monthly schedule available.</td></tr>`}</tbody>
+                            <tbody class="divide-y divide-slate-100">${monthlySchedule.length ? monthlySchedule.map(m => `<tr class="hover:bg-slate-50"><td class="px-4 py-2.5 font-semibold text-slate-800">${m.month}</td><td class="px-4 py-2.5 font-medium text-slate-700">${formatINR(m.fee)}${m.status === 'Partial Paid' ? `<p class="text-[10px] text-amber-700">Paid: ${formatINR(m.paidAmount)} • Due: ${formatINR(m.balance)}</p>` : ''}</td><td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${m.status === 'Paid' ? 'bg-emerald-50 text-emerald-700' : (m.status === 'Partial Paid' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700')}">${m.status}</span></td><td class="px-4 py-2.5 text-slate-500 font-mono text-[11px]">${m.receiptId ? `${m.receiptId} • ${m.paidDate}` : '—'}</td><td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">${m.status === 'Paid' ? `<button onclick="openPrintInvoiceModal('${m.receiptId}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold"><i class="fa-solid fa-print mr-1"></i>Invoice</button>` : `${m.receiptId ? `<button onclick="openPrintInvoiceModal('${m.receiptId}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold"><i class="fa-solid fa-print mr-1"></i>Invoice</button>` : ''}${canCollectFees ? `<button onclick="openWaiveMonthFeeModal('${s.id}', '${m.month}', ${Number(m.balance || 0)})" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold" title="Waive remaining due (e.g. Exam Fee refunded)">Waive Due</button><button onclick="openCollectFeeModal('${s.id}', '${m.month}')" class="px-2.5 py-1 rounded-lg ${m.status === 'Partial Paid' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-700 hover:bg-emerald-800'} text-white font-semibold">${m.status === 'Partial Paid' ? 'Pay Due' : 'Pay Fee'}</button>` : ''}`}</td></tr>`).join('') : `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">No monthly schedule available.</td></tr>`}</tbody>
                         </table></div>
                     </div>
                     <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between"><h3 class="text-sm font-bold text-slate-900">Payment History</h3>${canCollectFees ? `<button onclick="openCollectFeeModal('${s.id}')" class="px-3 py-1.5 bg-emerald-700 text-white text-xs font-semibold rounded-lg">Collect Fee</button>` : ''}</div>
+                        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between"><h3 class="text-sm font-bold text-slate-900">Payment History</h3><div class="flex flex-wrap gap-2">${txns.length && (state.currentRole === 'Administrator' || state.currentRole === 'Director' || state.currentRole === 'Accountant') ? `<button onclick="openStudentRevertModal('${s.id}')" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-lg"><i class="fa-solid fa-rotate-left mr-1"></i>Revert Transaction</button>` : ''}${canCollectFees ? `<button onclick="openCollectFeeModal('${s.id}')" class="px-3 py-1.5 bg-emerald-700 text-white text-xs font-semibold rounded-lg">Collect Fee</button>` : ''}</div></div>
                         <table class="w-full text-left text-xs">
                             <thead class="bg-slate-50 text-slate-500 font-semibold"><tr><th class="px-4 py-2.5">Receipt</th><th class="px-4 py-2.5">Month</th><th class="px-4 py-2.5">Date</th><th class="px-4 py-2.5">Mode / UTR</th><th class="px-4 py-2.5">Amount</th><th class="px-4 py-2.5 text-right">Action</th></tr></thead>
                             <tbody class="divide-y divide-slate-100">${txns.length ? txns.map(t => `<tr><td class="px-4 py-2.5 font-mono text-slate-500">${t.id}</td><td class="px-4 py-2.5 font-medium text-indigo-700">${formatPaymentMonth(t)}</td><td class="px-4 py-2.5">${formatDateOnly(t.date)}</td><td class="px-4 py-2.5"><span>${t.mode}</span>${t.utr ? `<p class="text-[10px] font-mono text-slate-500">UTR: ${t.utr}</p>` : ''}</td><td class="px-4 py-2.5 font-bold text-emerald-700">${formatINR(t.amount)}</td><td class="px-4 py-2.5 text-right"><button onclick="openPrintInvoiceModal('${t.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold"><i class="fa-solid fa-print mr-1"></i>Print Invoice</button></td></tr>`).join('') : `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No payments recorded yet.</td></tr>`}</tbody>
@@ -1176,7 +1383,8 @@
             const cMode = state.contactFieldMode || 'mobile';
             const showPhoneInput = cMode === 'mobile' || cMode === 'both';
             const showEmailInput = cMode === 'email' || cMode === 'both';
-            openModal(`<div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"><h3 class="font-bold text-slate-900">Add & Enroll ${sLabel}</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="handleAddStudent(event)" class="p-6 space-y-3 text-xs"><div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">${sLabel} ID <span class="text-rose-500">*</span></label><input required id="add-student-id-input" name="id" type="text" value="${getNextStudentId()}" oninput="validateStudentIdLive(this, '', 'add-student-id-error', 'add-student-submit-btn')" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono"><p id="add-student-id-error" class="hidden text-[11px] font-semibold text-rose-600 mt-1">It's already exists</p></div><div><label class="block font-semibold text-slate-700 mb-1">${rLabel}</label><input name="rollNo" type="text" placeholder="e.g. 1" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono"></div><div><label class="block font-semibold text-slate-700 mb-1">Full Name *</label><input required name="name" type="text" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">Father's Name</label><input name="fatherName" type="text" placeholder="Enter father's name" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>${showPhoneInput ? `<div><label class="block font-semibold text-slate-700 mb-1">Phone *</label><input required name="phone" type="text" placeholder="e.g. 9876543210" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>` : ''}${showEmailInput ? `<div><label class="block font-semibold text-slate-700 mb-1">Email ID *</label><input required name="email" type="email" placeholder="e.g. student@example.com" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>` : ''}</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">${cLabel} *</label><select name="className" onchange="updateBatchDropdownForClass(this, 'add-student-batch-select')" class="w-full px-3 py-2 border border-slate-200 rounded-xl">${state.classes.map(c => `<option value="${c.name}">${c.name}</option>`).join('')}</select></div><div><label class="block font-semibold text-slate-700 mb-1">${gLabel} *</label><select id="add-student-batch-select" name="batchName" class="w-full px-3 py-2 border border-slate-200 rounded-xl">${getBatchOptionsForClass(defaultClass)}</select></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">Enrollment Date *</label><input required name="joinedDate" type="date" value="${new Date().toISOString().slice(0, 10)}" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div><label class="block font-semibold text-slate-700 mb-1">Status *</label><select name="status" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white"><option value="Active" selected>Active</option><option value="Inactive">Inactive (Left)</option></select></div></div><div><label class="block font-semibold text-slate-700 mb-1">Address</label><input name="address" type="text" placeholder="Full residential address" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button id="add-student-submit-btn" type="submit" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-semibold">Enroll ${sLabel}</button></div></form>`, 'max-w-2xl');
+            const nextId = getNextStudentId();
+            openModal(`<div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"><h3 class="font-bold text-slate-900">Add & Enroll ${sLabel}</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="handleAddStudent(event)" class="p-6 space-y-3 text-xs"><div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">${sLabel} ID (Auto)</label><input name="id" type="text" readonly value="${nextId}" class="w-full px-3 py-2 border border-slate-200 bg-slate-100 text-slate-600 rounded-xl font-mono cursor-not-allowed"></div><div><label class="block font-semibold text-slate-700 mb-1">${rLabel}</label><input name="rollNo" type="text" placeholder="e.g. 1" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono"></div><div><label class="block font-semibold text-slate-700 mb-1">Full Name *</label><input required name="name" type="text" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">Father's Name</label><input name="fatherName" type="text" placeholder="Enter father's name" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>${showPhoneInput ? `<div><label class="block font-semibold text-slate-700 mb-1">Phone *</label><input required name="phone" type="text" placeholder="e.g. 9876543210" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>` : ''}${showEmailInput ? `<div><label class="block font-semibold text-slate-700 mb-1">Email ID *</label><input required name="email" type="email" placeholder="e.g. student@example.com" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div>` : ''}</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">${cLabel} *</label><select name="className" onchange="updateBatchDropdownForClass(this, 'add-student-batch-select')" class="w-full px-3 py-2 border border-slate-200 rounded-xl">${state.classes.map(c => `<option value="${c.name}">${c.name}</option>`).join('')}</select></div><div><label class="block font-semibold text-slate-700 mb-1">${gLabel} *</label><select id="add-student-batch-select" name="batchName" class="w-full px-3 py-2 border border-slate-200 rounded-xl">${getBatchOptionsForClass(defaultClass)}</select></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">Enrollment Date *</label><input required name="joinedDate" type="date" value="${new Date().toISOString().slice(0, 10)}" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div><label class="block font-semibold text-slate-700 mb-1">Status *</label><select name="status" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white"><option value="Active" selected>Active</option><option value="Inactive">Inactive (Left)</option></select></div></div><div><label class="block font-semibold text-slate-700 mb-1">Address</label><input name="address" type="text" placeholder="Full residential address" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button id="add-student-submit-btn" type="submit" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-semibold">Enroll ${sLabel}</button></div></form>`, 'max-w-2xl');
         }
         function validateStudentIdLive(inputEl, currentId, errorElId, submitBtnId) {
             const val = String((inputEl && inputEl.value) || '').trim().toLowerCase();
@@ -1201,13 +1409,9 @@
             return !exists;
         }
         function handleAddStudent(e) {
-            e.preventDefault(); const fd = new FormData(e.target); const id = (fd.get('id') || '').trim() || getNextStudentId();
+            e.preventDefault(); const fd = new FormData(e.target); const id = getNextStudentId();
             if ((fd.get('status') || 'Active') !== 'Active') {
                 showToast(`Please set status to Active before enrolling a new ${getStudentLabel(false).toLowerCase()}.`, 'error');
-                return;
-            }
-            if (state.students.some(s => String(s.id).toLowerCase() === id.toLowerCase())) {
-                validateStudentIdLive(document.getElementById('add-student-id-input'), '', 'add-student-id-error', 'add-student-submit-btn');
                 return;
             }
             const cls = state.classes.find(c => c.name === fd.get('className'));
@@ -1592,20 +1796,18 @@
 
         function getPayActionButton(s) {
             const bal = Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
-            const dueDate = formatDateOnly(s.nextDueDate) || getEndOfMonthDate(s.joinedDate);
-            const todayStr = formatDateOnly(new Date());
-            const isPartial = hasPartialPaidMonth(s);
-            if (isStudentOverdue(s, bal)) {
-                return `<button onclick="openCollectFeeModal('${s.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold">${isPartial ? 'Pay Due' : 'Pay Fee'}</button>`;
-            }
-            if (isPartial || (bal > 0 && Number(s.paidFee || 0) > 0)) {
-                return `<button onclick="openCollectFeeModal('${s.id}')" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold">Pay Due</button>`;
-            }
-            if (bal === 0 && (getStudentAdvanceAmount(s) > 0 || (dueDate && todayStr < dueDate))) {
+            const isPartial = bal > 0 && hasPartialPaidMonth(s);
+            if (bal === 0) {
                 if (state.allowAdvancePayment === false) {
                     return `<span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]"><i class="fa-solid fa-check mr-1"></i>Paid</span>`;
                 }
                 return `<button onclick="openCollectFeeModal('${s.id}')" title="Already paid. Click to record advance payment." class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold">Advance Pay</button>`;
+            }
+            if (isStudentOverdue(s, bal)) {
+                return `<button onclick="openCollectFeeModal('${s.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold">${isPartial ? 'Pay Due' : 'Pay Fee'}</button>`;
+            }
+            if (isPartial || Number(s.paidFee || 0) > 0) {
+                return `<button onclick="openCollectFeeModal('${s.id}')" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold">Pay Due</button>`;
             }
             return `<button onclick="openCollectFeeModal('${s.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold">Pay Fee</button>`;
         }
@@ -1844,8 +2046,187 @@
             const p = state.payments.splice(idx, 1)[0];
             if (!state.revertedPaymentIds.includes(String(txnId))) state.revertedPaymentIds.push(String(txnId));
             const s = state.students.find(x => x.id === p.studentId);
-            if (s) { s.paidFee = Math.max(0, Number(s.paidFee || 0) - Number(p.amount || 0)); recalculateAllStudentsDueDates(); }
+            if (s) {
+                s.paidFee = Math.max(0, Number(s.paidFee || 0) - Number(p.amount || 0));
+                s.manualDueDateLock = false;
+                recalculateAllStudentsDueDates();
+            }
             saveState(); closeModal(); renderAll(); showToast(`Transaction ${txnId} reverted.`);
+        }
+
+        function openStudentRevertModal(studentId) {
+            const s = state.students.find(x => x.id === studentId);
+            if (!s) return;
+            const txns = state.payments.filter(p => p.studentId === studentId).slice().reverse();
+            if (!txns.length) {
+                showToast('No transactions found for this student.', 'error');
+                return;
+            }
+            const firstTxn = txns[0];
+            openModal(`
+                <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="font-bold text-rose-700 flex items-center gap-2"><i class="fa-solid fa-rotate-left"></i> Revert / Refund Transaction — ${s.name}</h3>
+                    <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <form onsubmit="confirmStudentRevertTransaction(event, '${s.id}')" class="p-6 space-y-4 text-xs">
+                    <p class="text-slate-600">Select a receipt below and enter the amount to revert/refund directly to the parent. <strong>No advance credit</strong> will be created.</p>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Select Transaction *</label>
+                        <select id="student-revert-txn-select" name="txnId" onchange="onStudentRevertTxnChange()" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">
+                            ${txns.map(t => `<option value="${t.id}" data-amount="${Number(t.amount || 0)}">${t.id} • ${formatPaymentMonth(t)} • ${formatINR(t.amount)} (${formatDateOnly(t.date)})</option>`).join('')}
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Amount to Revert / Refund (₹) *</label>
+                            <input id="student-revert-amount" name="amount" required type="number" min="1" max="${Number(firstTxn.amount || 0)}" value="${Number(firstTxn.amount || 0)}" class="w-full px-3 py-2 border border-rose-200 rounded-xl font-bold text-rose-700">
+                            <p id="student-revert-max-hint" class="text-[10px] text-slate-500 mt-1">Max: ${formatINR(firstTxn.amount)} (enter full amount to remove receipt, or partial amount to reduce it)</p>
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Reason / Note (Optional)</label>
+                            <input name="reason" type="text" placeholder="e.g. Exam fee refund (medical)" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                        </div>
+                    </div>
+                    <label class="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 cursor-pointer">
+                        <input type="checkbox" name="waiveBill" checked class="w-4 h-4 mt-0.5 rounded border-amber-300 text-amber-600">
+                        <span><strong>Also waive/reduce billed fee</strong> by this amount (recommended for <strong>Exam Fee Refund</strong> so no balance shows as Due and Next Due Date stays Paid).</span>
+                    </label>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Your Password *</label>
+                        <input required name="password" type="password" placeholder="Enter your password to confirm" class="w-full px-3 py-2 border border-rose-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500">
+                    </div>
+                    <p id="student-revert-error" class="hidden text-[11px] text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg"></p>
+                    <div class="flex justify-end gap-2 pt-1">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold"><i class="fa-solid fa-check mr-1"></i>Confirm Revert / Refund</button>
+                    </div>
+                </form>
+            `);
+        }
+        function onStudentRevertTxnChange() {
+            const sel = document.getElementById('student-revert-txn-select');
+            const amtEl = document.getElementById('student-revert-amount');
+            const hintEl = document.getElementById('student-revert-max-hint');
+            if (!sel || !amtEl) return;
+            const opt = sel.options[sel.selectedIndex];
+            const maxAmt = opt ? Number(opt.getAttribute('data-amount') || 0) : 0;
+            amtEl.max = String(maxAmt);
+            amtEl.value = String(maxAmt);
+            if (hintEl) hintEl.textContent = `Max: ${formatINR(maxAmt)} (enter full amount to remove receipt, or partial amount to reduce it)`;
+        }
+        async function confirmStudentRevertTransaction(e, studentId) {
+            e.preventDefault();
+            const err = document.getElementById('student-revert-error');
+            if (err) err.classList.add('hidden');
+            const activeUser = state.users.find(u => u.id === state.loggedInUserId);
+            const fd = new FormData(e.target);
+            const ok = activeUser ? await verifyPassword(fd.get('password'), activeUser.password || '') : false;
+            if (!activeUser || !ok) {
+                if (err) { err.textContent = 'Incorrect password.'; err.classList.remove('hidden'); }
+                return;
+            }
+            const txnId = String(fd.get('txnId') || '').trim();
+            const revertAmt = Math.round(Number(fd.get('amount') || 0));
+            const reason = String(fd.get('reason') || '').trim();
+            const idx = state.payments.findIndex(x => x.id === txnId && x.studentId === studentId);
+            if (idx === -1) {
+                if (err) { err.textContent = 'Transaction not found.'; err.classList.remove('hidden'); }
+                return;
+            }
+            const p = state.payments[idx];
+            const currentAmt = Number(p.amount || 0);
+            if (revertAmt <= 0 || revertAmt > currentAmt) {
+                if (err) { err.textContent = `Amount must be between ₹1 and ${formatINR(currentAmt)}.`; err.classList.remove('hidden'); }
+                return;
+            }
+            const today = formatDateOnly(new Date());
+            const noteSuffix = `Reverted ${formatINR(revertAmt)} on ${today}${reason ? ' (' + reason + ')' : ''}`;
+            if (revertAmt >= currentAmt) {
+                state.payments.splice(idx, 1);
+                if (!state.revertedPaymentIds.includes(String(txnId))) state.revertedPaymentIds.push(String(txnId));
+            } else {
+                p.amount = currentAmt - revertAmt;
+                p.note = p.note ? `${p.note} | ${noteSuffix}` : noteSuffix;
+            }
+            const s = state.students.find(x => x.id === studentId);
+            const waiveBill = fd.get('waiveBill') === 'on';
+            if (s) {
+                s.paidFee = Math.max(0, Number(s.paidFee || 0) - revertAmt);
+                if (waiveBill) {
+                    s.totalFee = Math.max(0, Number(s.totalFee || 0) - revertAmt);
+                    const covered = getPaymentCoveredMonths(p);
+                    const targetMonth = covered[0] || formatPaymentMonth(p).split('–')[0].trim();
+                    if (targetMonth && targetMonth !== '—') {
+                        if (!s.waivedFeeByMonth || typeof s.waivedFeeByMonth !== 'object') s.waivedFeeByMonth = {};
+                        s.waivedFeeByMonth[targetMonth] = Number(s.waivedFeeByMonth[targetMonth] || 0) + revertAmt;
+                        if (!s.waivedFeeDateByMonth || typeof s.waivedFeeDateByMonth !== 'object') s.waivedFeeDateByMonth = {};
+                        s.waivedFeeDateByMonth[targetMonth] = today;
+                    }
+                }
+                s.manualDueDateLock = false;
+            }
+            recalculateAllStudentsDueDates();
+            saveState();
+            closeModal();
+            renderAll();
+            showToast(revertAmt >= currentAmt
+                ? `Receipt ${txnId} (${formatINR(revertAmt)}) completely reverted${waiveBill ? ' & bill waived' : ''}.`
+                : `Reverted ${formatINR(revertAmt)} from ${txnId}${waiveBill ? ' & bill waived' : ''}. Remaining: ${formatINR(currentAmt - revertAmt)}.`);
+        }
+
+        function openWaiveMonthFeeModal(studentId, monthLabel, defaultBal = 0) {
+            const s = state.students.find(x => x.id === studentId);
+            if (!s) return;
+            openModal(`
+                <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-eraser text-indigo-600"></i> Waive Due — ${s.name} (${monthLabel})</h3>
+                    <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <form onsubmit="confirmWaiveMonthFee(event, '${s.id}', '${monthLabel}')" class="p-6 space-y-4 text-xs">
+                    <p class="text-slate-600">Use this to waive an unpaid fee (for example, an <strong>Exam Fee</strong> that was already refunded or cancelled). This reduces the student's billed total and clears the due balance.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Amount to Waive (₹) *</label>
+                            <input name="amount" required type="number" min="1" value="${Math.max(1, Math.round(Number(defaultBal || 0)))}" class="w-full px-3 py-2 border border-indigo-200 rounded-xl font-bold text-indigo-700">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Your Password *</label>
+                            <input name="password" required type="password" placeholder="Enter your password" class="w-full px-3 py-2 border border-rose-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500">
+                        </div>
+                    </div>
+                    <p id="waive-fee-error" class="hidden text-[11px] text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg"></p>
+                    <div class="flex justify-end gap-2 pt-1">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"><i class="fa-solid fa-check mr-1"></i>Confirm Waive</button>
+                    </div>
+                </form>
+            `);
+        }
+        async function confirmWaiveMonthFee(e, studentId, monthLabel) {
+            e.preventDefault();
+            const err = document.getElementById('waive-fee-error');
+            if (err) err.classList.add('hidden');
+            const activeUser = state.users.find(u => u.id === state.loggedInUserId);
+            const fd = new FormData(e.target);
+            const ok = activeUser ? await verifyPassword(fd.get('password'), activeUser.password || '') : false;
+            if (!activeUser || !ok) {
+                if (err) { err.textContent = 'Incorrect password.'; err.classList.remove('hidden'); }
+                return;
+            }
+            const amt = Math.round(Number(fd.get('amount') || 0));
+            const s = state.students.find(x => x.id === studentId);
+            if (!s || amt <= 0) return;
+            if (!s.waivedFeeByMonth || typeof s.waivedFeeByMonth !== 'object') s.waivedFeeByMonth = {};
+            s.waivedFeeByMonth[monthLabel] = Number(s.waivedFeeByMonth[monthLabel] || 0) + amt;
+            if (!s.waivedFeeDateByMonth || typeof s.waivedFeeDateByMonth !== 'object') s.waivedFeeDateByMonth = {};
+            s.waivedFeeDateByMonth[monthLabel] = formatDateOnly(new Date());
+            s.totalFee = Math.max(0, Number(s.totalFee || 0) - amt);
+            s.manualDueDateLock = false;
+            recalculateAllStudentsDueDates();
+            saveState();
+            closeModal();
+            renderAll();
+            showToast(`Waived ${formatINR(amt)} for ${s.name} (${monthLabel}).`);
         }
 
         function openCollectFeeModal(preselectedStudentId = '', preselectedMonth = '') {
@@ -1874,7 +2255,7 @@
                         <input id="collect-fee-student" name="studentId" type="hidden" value="${defaultStudent.id}">
                    </div>`
                 : `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><div class="relative"><label class="block font-semibold text-slate-700 mb-1">Search ${sLabel}</label><div class="relative"><i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i><input id="collect-fee-student-search" type="text" autocomplete="off" onfocus="filterCollectFeeStudents()" oninput="filterCollectFeeStudents()" placeholder="Name, ID, or phone..." class="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-xl"></div><div id="collect-fee-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto divide-y divide-slate-100"></div></div><div><label class="block font-semibold text-slate-700 mb-1">Filter by ${cLabel}</label><select id="collect-fee-class-filter" onchange="filterCollectFeeStudents()" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white"><option value="All">All ${cPlural}</option>${state.classes.map(c => `<option value="${c.name}">${c.name}</option>`).join('')}</select></div><div><label class="block font-semibold text-slate-700 mb-1">${sLabel} *</label><select id="collect-fee-student" name="studentId" required onchange="updateCollectFeeCalc()" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">${state.students.map(s => `<option value="${s.id}" ${s.id === defaultStudent.id ? 'selected' : ''}>${s.name} (${s.id} • ${s.className})</option>`).join('')}</select></div></div>`;
-            openModal(`<div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"><h3 class="font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-indian-rupee-sign text-emerald-600"></i> Collect Fee Payment</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="handleCollectFee(event)" class="p-6 space-y-4 text-xs">${studentSectionHtml}<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">Fee Month *</label><select id="collect-fee-month" name="month" onchange="updateCollectFeeCalc()" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">${getMonthOptions().map(m => `<option value="${m}" ${m === currentMonth ? 'selected' : ''}>${m}</option>`).join('')}</select></div><div><label class="block font-semibold text-slate-700 mb-1">Number of Months</label><input id="collect-fee-months-count" name="monthsCount" type="number" min="1" max="12" value="1" oninput="updateCollectFeeCalc()" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div></div><div id="collect-fee-warning" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium"></div><div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">Amount (₹) *</label><input id="collect-fee-amount" name="amount" required type="number" min="1" oninput="updateCollectFeeSummaryOnly()" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold text-emerald-700"></div><div><label class="block font-semibold text-slate-700 mb-1">Payment Mode *</label><select name="mode" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white"><option value="UPI" ${defMode === 'UPI' ? 'selected' : ''}>UPI</option><option value="Cash" ${defMode === 'Cash' ? 'selected' : ''}>Cash</option><option value="Bank Transfer" ${defMode === 'Bank Transfer' ? 'selected' : ''}>Bank Transfer</option><option value="Card" ${defMode === 'Card' ? 'selected' : ''}>Card</option></select></div><div><label class="block font-semibold text-slate-700 mb-1">UTR / Ref No. (Optional)</label><input name="utr" type="text" placeholder="e.g. 435678901234" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono"></div></div><div><label class="block font-semibold text-slate-700 mb-1">Note (Optional)</label><input name="note" type="text" placeholder="e.g. Paid via PhonePe" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><p id="collect-fee-summary" class="text-[11px] text-indigo-800 bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-2"></p><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button id="collect-fee-submit-btn" type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold"><i class="fa-solid fa-check mr-1.5"></i>Record Payment</button></div></form>`, isSingleMode ? 'max-w-2xl' : 'max-w-4xl');
+            openModal(`<div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"><h3 class="font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-indian-rupee-sign text-emerald-600"></i> Collect Fee Payment</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="handleCollectFee(event)" class="p-6 space-y-4 text-xs">${studentSectionHtml}<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">Fee Month *</label><select id="collect-fee-month" name="month" onchange="updateCollectFeeCalc()" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">${getMonthOptions().map(m => `<option value="${m}" ${m === currentMonth ? 'selected' : ''}>${m}</option>`).join('')}</select></div><div><label class="block font-semibold text-slate-700 mb-1">Number of Months</label><input id="collect-fee-months-count" name="monthsCount" type="number" min="1" max="12" value="1" oninput="updateCollectFeeCalc()" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div></div><div id="collect-fee-warning" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium"></div><div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">Amount (₹) *</label><input id="collect-fee-amount" name="amount" required type="number" min="1" oninput="updateCollectFeeSummaryOnly()" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold text-emerald-700"></div><div><label class="block font-semibold text-slate-700 mb-1">Payment Mode *</label><select name="mode" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white"><option value="UPI" ${defMode === 'UPI' ? 'selected' : ''}>UPI</option><option value="Cash" ${defMode === 'Cash' ? 'selected' : ''}>Cash</option><option value="Bank Transfer" ${defMode === 'Bank Transfer' ? 'selected' : ''}>Bank Transfer</option><option value="Card" ${defMode === 'Card' ? 'selected' : ''}>Card</option></select></div><div><label class="block font-semibold text-slate-700 mb-1">UTR / Ref No. (Optional)</label><input name="utr" type="text" placeholder="e.g. 435678901234" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono"></div></div><div><label class="block font-semibold text-slate-700 mb-1">Note (Optional)</label><input name="note" type="text" placeholder="e.g. Paid via PhonePe" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><p id="collect-fee-summary" class="text-[11px] text-indigo-800 bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-2"></p><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button id="collect-fee-submit-btn" type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold"><i class="fa-solid fa-check mr-1.5"></i>Record Payment</button></div></form>`, 'max-w-4xl');
             updateCollectFeeCalc();
         }
         function updateCollectFeeSummaryOnly() {
@@ -1889,11 +2270,20 @@
                 full += getStudentFeeForMonth(s, m);
                 studentPayments.filter(p => getPaymentCoveredMonths(p).includes(m)).forEach(p => { alreadyPaidTotal += Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length); });
             });
-            const roundedPaid = Math.round(alreadyPaidTotal);
+            const carryCreditSum = getCarryForwardCreditBeforeMonth(s, startMonth);
+            const roundedPaid = Math.round(alreadyPaidTotal) + carryCreditSum;
             const enteredAmt = Number(amountEl.value || 0);
             const willBeFull = full > 0 ? (roundedPaid + enteredAmt >= full) : true;
             const previewDue = willBeFull ? getEndOfNextMonthDate(startMonth, count) : getEndOfNextMonthDate(startMonth, 0);
-            sum.innerHTML = `<i class="fa-solid fa-circle-info mr-1 text-indigo-600"></i>Covers <strong>${formatMonthRangeLabel(startMonth, count)}</strong> • Next Due Date will become <strong>${previewDue}</strong>.`;
+            const matchedExams = (state.examFeesEnabled && Array.isArray(state.examFeeSchedule))
+                ? state.examFeeSchedule.filter(ex => ex && covered.includes(ex.month) && Number(ex.fee || 0) > 0 && ((ex.className || 'All').trim() === 'All' || ex.className === s.className))
+                : [];
+            const examTotal = matchedExams.reduce((acc, ex) => acc + Number(ex.fee || 0), 0);
+            const tuitionPart = Math.max(0, full - examTotal);
+            const examBreakupHtml = matchedExams.length
+                ? `<div class="mt-1.5 pt-1.5 border-t border-indigo-200/70 space-y-0.5">${tuitionPart > 0 ? `<div>Tuition / Reg. Fee: <strong>${formatINR(tuitionPart)}</strong></div>` : ''}${matchedExams.map(ex => `<div class="text-fuchsia-700"><i class="fa-solid fa-file-pen mr-1"></i>Exam Fee (${ex.name} — ${ex.month}): <strong>${formatINR(ex.fee)}</strong></div>`).join('')}</div>`
+                : '';
+            sum.innerHTML = `<i class="fa-solid fa-circle-info mr-1 text-indigo-600"></i>Covers <strong>${formatMonthRangeLabel(startMonth, count)}</strong> • Total Fee: <strong>${formatINR(full)}</strong> • Next Due Date will become <strong>${previewDue}</strong>.${examBreakupHtml}`;
         }
         function filterCollectFeeStudents() {
             const q = String((document.getElementById('collect-fee-student-search') || {}).value || '').trim().toLowerCase();
@@ -1922,6 +2312,7 @@
             const covered = getCoveredMonthsArray(startMonth, count);
             let full = 0;
             let alreadyPaidTotal = 0;
+            let carryCredit = 0;
             let unpaidEarlierMonths = [];
             if (s) {
                 const studentPayments = state.payments.filter(p => p.studentId === s.id);
@@ -1929,32 +2320,50 @@
                     full += getStudentFeeForMonth(s, m);
                     studentPayments.filter(p => getPaymentCoveredMonths(p).includes(m)).forEach(p => { alreadyPaidTotal += Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length); });
                 });
-                // Enforce chronological payment order: check if any earlier month in the schedule is still unpaid/partial
+                carryCredit = getCarryForwardCreditBeforeMonth(s, startMonth);
+                alreadyPaidTotal += carryCredit;
                 const startDateMs = new Date('1 ' + startMonth).getTime();
+                const cleanJoinStr = formatDateOnly(s.joinedDate);
                 if (!isNaN(startDateMs)) {
-                    const schedule = getStudentMonthlySchedule(s).slice().reverse();
-                    unpaidEarlierMonths = schedule
-                        .filter(m => m.status !== 'Paid' && new Date('1 ' + m.month).getTime() < startDateMs)
-                        .map(m => m.month);
-                }
-                // Fallback: if selected month fee evaluates to 0 (e.g. before joining month or class not matched), use class monthly fee or student balance
-                if (full <= 0) {
-                    const fallbackMonthly = getStudentMonthlyFee(s) * count;
-                    const fallbackBal = Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
-                    full = fallbackMonthly > 0 ? fallbackMonthly : fallbackBal;
+                    const joinStart = cleanJoinStr ? new Date(cleanJoinStr.slice(0, 7) + '-01T00:00:00') : new Date(startDateMs);
+                    const cursor = new Date(joinStart.getFullYear(), joinStart.getMonth(), 1);
+                    const studentTxnsAll = state.payments.filter(p => p.studentId === s.id);
+                    while (cursor.getTime() < startDateMs) {
+                        const mLabel = cursor.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+                        const mFee = getStudentFeeForMonth(s, mLabel);
+                        const mDirectPaid = Math.round(studentTxnsAll.filter(p => getPaymentCoveredMonths(p).includes(mLabel)).reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+                        const mCarry = getCarryForwardCreditBeforeMonth(s, mLabel);
+                        if (mFee > 0 && (mDirectPaid + mCarry) < mFee) {
+                            unpaidEarlierMonths.push(mLabel);
+                        }
+                        cursor.setMonth(cursor.getMonth() + 1);
+                    }
                 }
             }
-            const roundedPaid = Math.round(alreadyPaidTotal), rem = Math.max(0, full - roundedPaid), isPartial = roundedPaid > 0 && rem > 0;
-            amountEl.value = isPartial ? rem : (rem > 0 ? rem : full);
+            const roundedPaid = Math.round(alreadyPaidTotal);
+            const isPartial = full > 0 && roundedPaid > 0 && roundedPaid < full;
+            const remaining = full > 0 ? Math.max(0, full - roundedPaid) : Math.max(0, s ? Number(s.totalFee || 0) - Number(s.paidFee || 0) : 0);
+            amountEl.value = remaining > 0 ? remaining : (full > 0 ? 0 : (s ? getStudentMonthlyFee(s) : 0));
             const conflicts = s ? findDuplicatePaidMonths(s.id, startMonth, count) : [];
-            const isBlocked = conflicts.length > 0 || unpaidEarlierMonths.length > 0;
+            const nowDt = new Date();
+            const currentMonthStartMs = new Date(nowDt.getFullYear(), nowDt.getMonth(), 1).getTime();
+            const selectedStartMs = new Date('1 ' + startMonth).getTime();
+            const isFutureMonthBlocked = (state.allowAdvancePayment === false) && !isNaN(selectedStartMs) && selectedStartMs > currentMonthStartMs;
+            const cleanJoinStr = s ? formatDateOnly(s.joinedDate) : '';
+            const joinStartMs = cleanJoinStr ? new Date(cleanJoinStr.slice(0, 7) + '-01T00:00:00').getTime() : NaN;
+            const isBeforeJoinBlocked = !isNaN(joinStartMs) && !isNaN(selectedStartMs) && selectedStartMs < joinStartMs;
+            const isBlocked = conflicts.length > 0 || unpaidEarlierMonths.length > 0 || isFutureMonthBlocked || isBeforeJoinBlocked;
             const warn = document.getElementById('collect-fee-warning'), btn = document.getElementById('collect-fee-submit-btn'), sum = document.getElementById('collect-fee-summary');
             if (warn) {
                 warn.classList.toggle('hidden', !isBlocked);
-                if (conflicts.length) {
+                if (isBeforeJoinBlocked) {
+                    warn.innerHTML = `<i class="fa-solid fa-ban mr-1"></i>Cannot collect fee for <strong>${startMonth}</strong> — it is before the student's enrollment date (<strong>${cleanJoinStr}</strong>).`;
+                } else if (conflicts.length) {
                     warn.innerHTML = `Fee already paid for: <strong>${conflicts.map(c => `${c.month} (${c.receiptId})`).join(', ')}</strong>.`;
                 } else if (unpaidEarlierMonths.length) {
                     warn.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i>Please clear earlier unpaid month(s) first: <strong>${unpaidEarlierMonths.join(', ')}</strong>.`;
+                } else if (isFutureMonthBlocked) {
+                    warn.innerHTML = `<i class="fa-solid fa-ban mr-1"></i>Advance payment is <strong>disabled</strong>. You cannot collect fees for future month <strong>${startMonth}</strong>.`;
                 } else {
                     warn.innerHTML = '';
                 }
@@ -1968,7 +2377,19 @@
                 const enteredAmt = Number(amountEl.value || 0);
                 const willBeFull = full > 0 ? (roundedPaid + enteredAmt >= full) : true;
                 const previewDue = willBeFull ? getEndOfNextMonthDate(startMonth, count) : getEndOfNextMonthDate(startMonth, 0);
-                sum.innerHTML = `Covers <strong>${formatMonthRangeLabel(startMonth, count)}</strong> • Next Due Date will become <strong>${previewDue}</strong>.`;
+                const matchedExams = (state.examFeesEnabled && Array.isArray(state.examFeeSchedule))
+                    ? state.examFeeSchedule.filter(ex => ex && covered.includes(ex.month) && Number(ex.fee || 0) > 0 && ((ex.className || 'All').trim() === 'All' || ex.className === s.className))
+                    : [];
+                const examTotal = matchedExams.reduce((acc, ex) => acc + Number(ex.fee || 0), 0);
+                const tuitionPart = Math.max(0, full - examTotal);
+                const examBreakupHtml = matchedExams.length
+                    ? `<div class="mt-1.5 pt-1.5 border-t border-indigo-200/70 space-y-0.5">${tuitionPart > 0 ? `<div>Tuition / Reg. Fee: <strong>${formatINR(tuitionPart)}</strong></div>` : ''}${matchedExams.map(ex => `<div class="text-fuchsia-700"><i class="fa-solid fa-file-pen mr-1"></i>Exam Fee (${ex.name} — ${ex.month}): <strong>${formatINR(ex.fee)}</strong></div>`).join('')}</div>`
+                    : '';
+                const waivedInPeriod = covered.reduce((acc, m) => acc + ((s.waivedFeeByMonth && Number(s.waivedFeeByMonth[m] || 0)) || 0), 0);
+                const waivedHintHtml = waivedInPeriod > 0
+                    ? `<div class="mt-1 text-rose-600 font-semibold"><i class="fa-solid fa-tag mr-1"></i>Waived Off / Refunded in ${startMonth}: -${formatINR(waivedInPeriod)}</div>`
+                    : '';
+                sum.innerHTML = `Covers <strong>${formatMonthRangeLabel(startMonth, count)}</strong> • Total Fee: <strong>${formatINR(full)}</strong>${carryCredit > 0 ? ` • Prior Advance Credit: <strong>${formatINR(carryCredit)}</strong>` : ''} • Next Due Date will become <strong>${previewDue}</strong>.${examBreakupHtml}${waivedHintHtml}`;
             }
         }
         function handleCollectFee(e) {
@@ -1976,14 +2397,39 @@
             const startMonth = fd.get('month') || getCurrentMonthLabel(), monthsCount = Math.max(1, Number(fd.get('monthsCount') || 1)), amount = Number(fd.get('amount'));
             if (!s || amount <= 0 || findDuplicatePaidMonths(s.id, startMonth, monthsCount).length > 0) return;
             const startDateMs = new Date('1 ' + startMonth).getTime();
+            const cleanJoinCheck = formatDateOnly(s.joinedDate);
+            const joinStartCheckMs = cleanJoinCheck ? new Date(cleanJoinCheck.slice(0, 7) + '-01T00:00:00').getTime() : NaN;
+            if (!isNaN(joinStartCheckMs) && !isNaN(startDateMs) && startDateMs < joinStartCheckMs) {
+                showToast(`Cannot collect fee for ${startMonth} — before enrollment date (${cleanJoinCheck}).`, 'error');
+                return;
+            }
             if (!isNaN(startDateMs)) {
-                const earlierUnpaid = getStudentMonthlySchedule(s).slice().reverse().filter(m => m.status !== 'Paid' && new Date('1 ' + m.month).getTime() < startDateMs);
+                const earlierUnpaid = [];
+                const joinStart = cleanJoinCheck ? new Date(cleanJoinCheck.slice(0, 7) + '-01T00:00:00') : new Date(startDateMs);
+                const cursor = new Date(joinStart.getFullYear(), joinStart.getMonth(), 1);
+                const studentTxnsAll = state.payments.filter(p => p.studentId === s.id);
+                while (cursor.getTime() < startDateMs) {
+                    const mLabel = cursor.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+                    const mFee = getStudentFeeForMonth(s, mLabel);
+                    const mDirectPaid = Math.round(studentTxnsAll.filter(p => getPaymentCoveredMonths(p).includes(mLabel)).reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+                    const mCarry = getCarryForwardCreditBeforeMonth(s, mLabel);
+                    if (mFee > 0 && (mDirectPaid + mCarry) < mFee) {
+                        earlierUnpaid.push(mLabel);
+                    }
+                    cursor.setMonth(cursor.getMonth() + 1);
+                }
                 if (earlierUnpaid.length > 0) {
-                    showToast(`Please clear earlier unpaid month(s) first: ${earlierUnpaid.map(m => m.month).join(', ')}`, 'error');
+                    showToast(`Please clear earlier unpaid month(s) first: ${earlierUnpaid.join(', ')}`, 'error');
                     return;
                 }
             }
             if (state.allowAdvancePayment === false) {
+                const nowCheck = new Date();
+                const currentMonthStartMs = new Date(nowCheck.getFullYear(), nowCheck.getMonth(), 1).getTime();
+                if (!isNaN(startDateMs) && startDateMs > currentMonthStartMs) {
+                    showToast(`Advance payment is disabled. Cannot collect fee for future month ${startMonth}.`, 'error');
+                    return;
+                }
                 const coveredCheck = getCoveredMonthsArray(startMonth, monthsCount);
                 const studentTxnsCheck = state.payments.filter(p => p.studentId === s.id);
                 let periodFullCheck = 0, periodPaidCheck = 0;
@@ -1993,7 +2439,9 @@
                         periodPaidCheck += Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length);
                     });
                 });
-                const maxAllowed = periodFullCheck > 0 ? Math.max(0, periodFullCheck - Math.round(periodPaidCheck)) : Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
+                const overallBalAllowed = Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
+                const maxPeriodAllowed = periodFullCheck > 0 ? Math.max(0, periodFullCheck - Math.round(periodPaidCheck)) : overallBalAllowed;
+                const maxAllowed = Math.min(maxPeriodAllowed, overallBalAllowed);
                 if (amount > maxAllowed) {
                     showToast(`Advance payment is disabled. Maximum allowed amount is ${formatINR(maxAllowed)}.`, 'error');
                     return;
@@ -2012,7 +2460,8 @@
             const covered = getCoveredMonthsArray(startMonth, monthsCount);
             const allCoveredPaid = covered.every(m => {
                 const monthFee = getStudentFeeForMonth(s, m);
-                const paidForM = Math.round(studentTxns.filter(p => getPaymentCoveredMonths(p).includes(m)).reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+                const directPaidForM = Math.round(studentTxns.filter(p => getPaymentCoveredMonths(p).includes(m)).reduce((sum, p) => sum + (Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length)), 0));
+                const paidForM = directPaidForM + getCarryForwardCreditBeforeMonth(s, m);
                 return monthFee > 0 ? paidForM >= monthFee : paidForM > 0;
             });
             s.nextDueDate = allCoveredPaid
@@ -2038,9 +2487,19 @@
             const coveredMonths = getPaymentCoveredMonths(p);
             const monthLabel = formatPaymentMonth(p);
             let periodTotalFee = 0;
+            let periodWaivedFee = 0;
+            let periodWaivedDate = '';
             let previouslyPaidForPeriod = 0;
+            let carryCreditAdjusted = 0;
             if (s && coveredMonths.length) {
-                coveredMonths.forEach(m => { periodTotalFee += getStudentFeeForMonth(s, m); });
+                coveredMonths.forEach(m => {
+                    periodTotalFee += getStudentFeeForMonth(s, m);
+                    const wAmt = (s.waivedFeeByMonth && Number(s.waivedFeeByMonth[m] || 0)) || 0;
+                    if (wAmt > 0) {
+                        periodWaivedFee += wAmt;
+                        if (s.waivedFeeDateByMonth && s.waivedFeeDateByMonth[m]) periodWaivedDate = formatDateOnly(s.waivedFeeDateByMonth[m]);
+                    }
+                });
                 const allStudentPayments = state.payments.filter(x => x.studentId === s.id);
                 const txnIdx = allStudentPayments.findIndex(x => x.id === p.id);
                 const priorPayments = txnIdx > 0 ? allStudentPayments.slice(0, txnIdx) : [];
@@ -2051,10 +2510,16 @@
                         previouslyPaidForPeriod += (Number(prev.amount || 0) / Math.max(1, prevMonths.length)) * overlap;
                     }
                 });
+                const priorCreditBeforeStart = getCarryForwardCreditBeforeMonth(s, coveredMonths[0]);
+                const needAfterDirectPrior = Math.max(0, periodTotalFee - Math.round(previouslyPaidForPeriod));
+                carryCreditAdjusted = Math.min(priorCreditBeforeStart, needAfterDirectPrior);
             }
             previouslyPaidForPeriod = Math.round(previouslyPaidForPeriod);
             const paidThisReceipt = Number(p.amount || 0);
-            const netPeriodBalance = periodTotalFee > 0 ? Math.max(0, periodTotalFee - (previouslyPaidForPeriod + paidThisReceipt)) : bal;
+            const grossPeriodFee = periodTotalFee + periodWaivedFee;
+            const totalSettledForPeriod = previouslyPaidForPeriod + carryCreditAdjusted + paidThisReceipt;
+            const netPeriodBalance = periodTotalFee > 0 ? Math.max(0, periodTotalFee - totalSettledForPeriod) : bal;
+            const extraAdvanceAfterThis = periodTotalFee > 0 ? Math.max(0, totalSettledForPeriod - periodTotalFee) : adv;
             const logoSrc = b.logoUrl ? convertGoogleDriveUrl(b.logoUrl) : '';
             const wmText = (wm.text || '').trim() || b.name || 'Demoacademy';
             const wmOpacity = Math.max(0.05, Math.min(0.18, Number(wm.opacity ?? 6) / 100));
@@ -2093,39 +2558,68 @@
                                 <p class="text-slate-400 font-semibold uppercase tracking-wider text-[10px]">${sLabel} Details</p>
                                 <p class="font-bold text-slate-900 text-xs">${p.studentName}</p>
                                 ${s && s.fatherName ? `<p class="text-slate-600">Father's Name: <strong class="text-slate-800">${s.fatherName}</strong></p>` : ''}
-                                <p class="text-slate-600 font-mono">${rLabel}: ${s && s.rollNo ? s.rollNo : '—'}</p>
-                                ${s ? `<p class="text-slate-600">${s.className} • ${s.batchName}</p>` : ''}
-                                ${s && s.phone ? `<p class="text-slate-600">Phone: ${s.phone}</p>` : ''}
+                                ${s ? `<p class="text-slate-600">${rLabel}: <strong class="text-slate-800 font-mono">${s.rollNo || '—'}</strong></p><p class="text-slate-600">${s.className} • ${s.batchName || ''}</p><p class="text-slate-600">Phone: ${s.phone || '—'}</p>` : ''}
                             </div>
                             <div class="space-y-1 text-right">
                                 <p class="text-slate-400 font-semibold uppercase tracking-wider text-[10px]">Payment Info</p>
-                                <p class="font-semibold text-slate-800">Mode: ${p.mode}</p>
-                                ${p.utr ? `<p class="font-mono text-slate-600">UTR: ${p.utr}</p>` : ''}
-                                <p class="text-slate-600">Period: ${formatPaymentMonth(p)}</p>
+                                <p class="text-slate-700 font-semibold">Mode: <span class="text-slate-900">${p.mode}</span></p>
+                                ${p.utr ? `<p class="text-slate-600 font-mono text-[10px]">UTR: ${p.utr}</p>` : ''}
+                                <p class="text-slate-600">Period: <strong class="text-slate-800">${monthLabel}</strong></p>
                                 <p class="text-slate-600">Next Due: <strong class="text-slate-800">${nextDue}</strong></p>
                             </div>
                         </div>
-                        <table class="relative z-10 w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden bg-white/80">
-                            <thead class="bg-slate-50/90 text-slate-600 font-semibold border-b border-slate-200">
+                        <table class="relative z-10 w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+                            <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                                 <tr>
                                     <th class="px-4 py-2.5">Description</th>
                                     <th class="px-4 py-2.5 text-right">Amount</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr>
-                                    <td class="px-4 py-3 font-medium text-slate-800">Tuition Fee — ${formatPaymentMonth(p)}${p.note ? `<p class="text-[10px] text-slate-400 mt-0.5">${p.note}</p>` : ''}</td>
-                                    <td class="px-4 py-3 text-right font-extrabold text-emerald-700 text-sm">${formatINR(p.amount)}</td>
-                                </tr>
+                                ${(() => {
+                                    const matchedExamsInv = (s && state.examFeesEnabled && Array.isArray(state.examFeeSchedule))
+                                        ? state.examFeeSchedule.filter(ex => ex && coveredMonths.includes(ex.month) && Number(ex.fee || 0) > 0 && ((ex.className || 'All').trim() === 'All' || ex.className === s.className))
+                                        : [];
+                                    const invExamTotal = matchedExamsInv.reduce((acc, ex) => acc + Number(ex.fee || 0), 0);
+                                    const invTuitionAmt = Math.max(0, grossPeriodFee - invExamTotal);
+                                    let rowsHtml = '';
+                                    if (!matchedExamsInv.length && periodWaivedFee === 0) {
+                                        return `<tr>
+                                            <td class="px-4 py-3 font-medium text-slate-800">Tuition Fee — ${formatPaymentMonth(p)}${p.note ? `<p class="text-[10px] text-slate-400 mt-0.5">${p.note}</p>` : ''}</td>
+                                            <td class="px-4 py-3 text-right font-extrabold text-emerald-700 text-sm">${formatINR(p.amount)}</td>
+                                        </tr>`;
+                                    }
+                                    rowsHtml += `<tr>
+                                        <td class="px-4 py-2.5 font-medium text-slate-800">Tuition Fee — ${formatPaymentMonth(p)}${p.note ? `<p class="text-[10px] text-slate-400 mt-0.5">${p.note}</p>` : ''}</td>
+                                        <td class="px-4 py-2.5 text-right font-bold text-slate-800">${formatINR(invTuitionAmt)}</td>
+                                    </tr>`;
+                                    matchedExamsInv.forEach(ex => {
+                                        rowsHtml += `<tr class="border-t border-slate-100">
+                                            <td class="px-4 py-2.5 font-medium text-fuchsia-700">Exam Fee — ${ex.name} (${ex.month})</td>
+                                            <td class="px-4 py-2.5 text-right font-bold text-fuchsia-700">${formatINR(ex.fee)}</td>
+                                        </tr>`;
+                                    });
+                                    if (periodWaivedFee > 0) {
+                                        rowsHtml += `<tr class="border-t border-slate-100 bg-rose-50/40">
+                                            <td class="px-4 py-2.5 font-semibold text-rose-600"><i class="fa-solid fa-tag mr-1"></i>Waived Off / Refunded${periodWaivedDate ? ` <span class="text-[10px] font-normal text-rose-500">(on ${periodWaivedDate})</span>` : ''}</td>
+                                            <td class="px-4 py-2.5 text-right font-bold text-rose-600">- ${formatINR(periodWaivedFee)}</td>
+                                        </tr>`;
+                                    }
+                                    return rowsHtml;
+                                })()}
                             </tbody>
                             <tfoot class="bg-slate-50/90 border-t border-slate-200">
                                 ${periodTotalFee > 0 ? `<tr>
-                                    <td class="px-4 py-2 font-semibold text-slate-600">Total Fee (${monthLabel})</td>
-                                    <td class="px-4 py-2 text-right font-bold text-slate-800">${formatINR(periodTotalFee)}</td>
+                                    <td class="px-4 py-2 font-semibold text-slate-700">${periodWaivedFee > 0 ? `Total Payable Fee (${monthLabel})` : `Total Fee (${monthLabel})`}</td>
+                                    <td class="px-4 py-2 text-right font-bold text-slate-900">${formatINR(periodTotalFee)}</td>
                                 </tr>` : ''}
                                 ${previouslyPaidForPeriod > 0 ? `<tr>
                                     <td class="px-4 py-2 font-semibold text-slate-600">Previously Paid (${monthLabel})</td>
                                     <td class="px-4 py-2 text-right font-semibold text-slate-700">${formatINR(previouslyPaidForPeriod)}</td>
+                                </tr>` : ''}
+                                ${carryCreditAdjusted > 0 ? `<tr>
+                                    <td class="px-4 py-2 font-semibold text-indigo-700">Advance Credit Adjusted (Carry Forward)</td>
+                                    <td class="px-4 py-2 text-right font-semibold text-indigo-700">${formatINR(carryCreditAdjusted)}</td>
                                 </tr>` : ''}
                                 <tr>
                                     <td class="px-4 py-2 font-semibold text-slate-600">Paid Now (This Receipt)</td>
@@ -2133,14 +2627,14 @@
                                 </tr>
                                 ${periodTotalFee > 0 ? `<tr>
                                     <td class="px-4 py-2 font-semibold text-slate-700">${netPeriodBalance === 0 ? 'Net Balance (This Month)' : 'Remaining Balance (This Month)'}</td>
-                                    <td class="px-4 py-2 text-right font-bold ${netPeriodBalance > 0 ? 'text-amber-700' : 'text-emerald-700'}">${formatINR(netPeriodBalance)}</td>
+                                    <td class="px-4 py-2 text-right font-bold ${netPeriodBalance > 0 ? 'text-amber-700' : 'text-emerald-700'}">${netPeriodBalance === 0 ? `${formatINR(0)} <span class="ml-1 text-[10px] font-extrabold uppercase tracking-wider">(Paid)</span>` : formatINR(netPeriodBalance)}</td>
                                 </tr>` : `<tr>
                                     <td class="px-4 py-2 font-semibold text-slate-600">Remaining Balance</td>
                                     <td class="px-4 py-2 text-right font-bold ${bal > 0 ? 'text-amber-700' : 'text-emerald-700'}">${formatINR(bal)}</td>
                                 </tr>`}
-                                ${adv > 0 ? `<tr>
-                                    <td class="px-4 py-2 font-semibold text-sky-700">Advance Paid (Credit for Next Month)</td>
-                                    <td class="px-4 py-2 text-right font-bold text-sky-700">${formatINR(adv)}</td>
+                                ${extraAdvanceAfterThis > 0 ? `<tr>
+                                    <td class="px-4 py-2 font-semibold text-sky-700">Extra Credit Carried Forward</td>
+                                    <td class="px-4 py-2 text-right font-bold text-sky-700">${formatINR(extraAdvanceAfterThis)}</td>
                                 </tr>` : ''}
                             </tfoot>
                         </table>
@@ -2225,15 +2719,184 @@
             const tab = state.activeSettingsTab === 'watermark' ? 'setup' : (state.activeSettingsTab || 'classes');
             const gPlural = getGroupLabel(true), cPlural = getClassLabel(true);
             const isDirectorOrAdmin = state.currentRole === 'Director' || state.currentRole === 'Administrator';
-            const tabs = [{ id: 'classes', label: `${cPlural} & Fees` }, { id: 'batches', label: gPlural }, { id: 'reminders', label: 'Reminder Rules' }, { id: 'setup', label: 'Setup (Branding)' }, ...(isDirectorOrAdmin ? [{ id: 'staff', label: 'Staff Actions' }] : []), { id: 'export', label: 'Export & Backup' }];
+            const tabs = [
+                { id: 'classes', label: `${cPlural} & Fees` },
+                { id: 'batches', label: gPlural },
+                ...(state.examFeesEnabled ? [{ id: 'exams', label: 'Exam Fees' }] : []),
+                { id: 'reminders', label: 'Reminder Rules' },
+                { id: 'setup', label: 'Setup (Branding)' },
+                ...(isDirectorOrAdmin ? [{ id: 'staff', label: 'Staff Actions' }] : []),
+                { id: 'export', label: 'Export & Backup' }
+            ];
             container.innerHTML = `<div class="space-y-4"><div class="flex flex-wrap gap-2 bg-white p-1.5 rounded-xl border border-slate-200 w-fit">${tabs.map(t => `<button onclick="state.activeSettingsTab='${t.id}'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === t.id ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">${t.label}</button>`).join('')}</div><div id="settings-sub-content"></div></div>`;
             const sub = document.getElementById('settings-sub-content');
             if (tab === 'classes') renderClassesSettings(sub);
             else if (tab === 'batches') renderBatchesSettings(sub);
+            else if (tab === 'exams' && state.examFeesEnabled) renderExamFeesSettings(sub);
             else if (tab === 'reminders') renderReminderRulesSettings(sub);
             else if (tab === 'staff' && isDirectorOrAdmin) renderStaffActionsSettings(sub);
             else if (tab === 'export') renderExportSettings(sub);
             else renderSetupSettings(sub);
+        }
+
+        function getExamFeePaidCount(ex) {
+            if (!ex || !ex.month) return 0;
+            const targetClass = (ex.className || 'All').trim();
+            const paidStudentIds = new Set();
+            state.payments.forEach(p => {
+                if (!p || !getPaymentCoveredMonths(p).includes(ex.month)) return;
+                const st = state.students.find(s => s.id === p.studentId);
+                if (!st) return;
+                if (targetClass === 'All' || st.className === targetClass) {
+                    paidStudentIds.add(st.id);
+                }
+            });
+            return paidStudentIds.size;
+        }
+        function renderExamFeesSettings(sub) {
+            if (!sub) return;
+            const cLabel = getClassLabel(false), cPlural = getClassLabel(true);
+            const list = Array.isArray(state.examFeeSchedule) ? state.examFeeSchedule : [];
+            const monthOpts = getMonthOptions();
+            sub.innerHTML = `
+                <div class="space-y-4 text-xs">
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                        <div class="border-b border-slate-100 pb-3">
+                            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-file-pen text-indigo-600"></i> Exam Fee Schedule</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Define which ${cLabel.toLowerCase()} and month have an exam, and the exam fee amount. It will automatically be added to that month's bill for matching ${getStudentLabel(true).toLowerCase()}.</p>
+                        </div>
+                        <form onsubmit="handleAddExamFee(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Exam Name *</label>
+                                <input required name="name" type="text" placeholder="e.g. Half-Yearly Exam" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">${cLabel} *</label>
+                                <select name="className" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">
+                                    <option value="All">All ${cPlural}</option>
+                                    ${state.classes.map(c => `<option value="${c.name}">${c.name}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Exam Month *</label>
+                                <select name="month" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">
+                                    ${monthOpts.map(m => `<option value="${m}">${m}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Exam Fee (₹) *</label>
+                                <input required name="fee" type="number" min="1" placeholder="e.g. 500" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold text-emerald-700">
+                            </div>
+                            <div>
+                                <button type="submit" class="w-full px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl"><i class="fa-solid fa-plus mr-1"></i>Add Exam Fee</button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                            <h4 class="text-sm font-bold text-slate-900">Scheduled Exam Fees <span class="text-xs font-normal text-slate-400">(${list.length})</span></h4>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-50 text-slate-500 font-semibold">
+                                    <tr>
+                                        <th class="px-4 py-3">Exam Name</th>
+                                        <th class="px-4 py-3">${cLabel}</th>
+                                        <th class="px-4 py-3">Month</th>
+                                        <th class="px-4 py-3">Fee Amount</th>
+                                        <th class="px-4 py-3 text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    ${list.length ? list.map(ex => {
+                                        const paidCount = getExamFeePaidCount(ex);
+                                        const locked = (state.lockExamFeesAfterPayment !== false) && paidCount > 0;
+                                        return `
+                                        <tr class="hover:bg-slate-50">
+                                            <td class="px-4 py-3 font-bold text-slate-900">${ex.name} ${locked ? `<span class="ml-1.5 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold"><i class="fa-solid fa-lock mr-1"></i>Locked (${paidCount} paid)</span>` : ''}</td>
+                                            <td class="px-4 py-3 font-semibold text-slate-700">${ex.className && ex.className !== 'All' ? ex.className : `All ${cPlural}`}</td>
+                                            <td class="px-4 py-3 font-medium text-indigo-700">${ex.month}</td>
+                                            <td class="px-4 py-3 font-bold text-emerald-700">${formatINR(ex.fee)}</td>
+                                            <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                                                <button onclick="openEditExamFeeModal('${ex.id}')" class="px-2.5 py-1 rounded-lg ${locked ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'} font-semibold">Edit</button>
+                                                <button onclick="deleteExamFee('${ex.id}')" class="px-2.5 py-1 rounded-lg ${locked ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-rose-50 hover:bg-rose-100 text-rose-700'} font-semibold">Delete</button>
+                                            </td>
+                                        </tr>
+                                    `; }).join('') : `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">No exam fees scheduled yet. Add one above.</td></tr>`}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        function handleAddExamFee(e) {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const name = (fd.get('name') || '').trim();
+            const className = (fd.get('className') || 'All').trim();
+            const month = (fd.get('month') || '').trim();
+            const fee = Number(fd.get('fee') || 0);
+            if (!name || !month || fee <= 0) return;
+            if (!Array.isArray(state.examFeeSchedule)) state.examFeeSchedule = [];
+            state.examFeeSchedule.push({ id: 'EXM-' + Date.now(), name, className, month, fee });
+            recalculateAllStudentsDueDates();
+            syncMonthlyBilledFees(false);
+            saveState();
+            renderAll();
+            showToast(`Added "${name}" (${formatINR(fee)}) for ${className === 'All' ? 'all ' + getClassLabel(true).toLowerCase() : className} — ${month}.`);
+        }
+        function openEditExamFeeModal(id) {
+            const ex = (state.examFeeSchedule || []).find(x => x.id === id);
+            if (!ex) return;
+            const paidCount = getExamFeePaidCount(ex);
+            if ((state.lockExamFeesAfterPayment !== false) && paidCount > 0) {
+                showToast(`Cannot edit "${ex.name}" — fees already collected from ${paidCount} student(s).`, 'error');
+                return;
+            }
+            const cLabel = getClassLabel(false), cPlural = getClassLabel(true);
+            const monthOpts = getMonthOptions();
+            openModal(`<div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"><h3 class="font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-file-pen text-indigo-600"></i> Edit Exam Fee</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="handleEditExamFee(event, '${ex.id}')" class="p-6 space-y-3 text-xs"><div><label class="block font-semibold text-slate-700 mb-1">Exam Name *</label><input required name="name" type="text" value="${(ex.name || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block font-semibold text-slate-700 mb-1">${cLabel} *</label><select name="className" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white"><option value="All" ${(ex.className || 'All') === 'All' ? 'selected' : ''}>All ${cPlural}</option>${state.classes.map(c => `<option value="${c.name}" ${c.name === ex.className ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div><div><label class="block font-semibold text-slate-700 mb-1">Exam Month *</label><select name="month" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">${monthOpts.map(m => `<option value="${m}" ${m === ex.month ? 'selected' : ''}>${m}</option>`).join('')}</select></div></div><div><label class="block font-semibold text-slate-700 mb-1">Exam Fee (₹) *</label><input required name="fee" type="number" min="1" value="${Number(ex.fee || 0)}" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold text-emerald-700"></div><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button type="submit" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold">Save Changes</button></div></form>`);
+        }
+        function handleEditExamFee(e, id) {
+            e.preventDefault();
+            const ex = (state.examFeeSchedule || []).find(x => x.id === id);
+            if (!ex) return;
+            const fd = new FormData(e.target);
+            const name = (fd.get('name') || '').trim();
+            const className = (fd.get('className') || 'All').trim();
+            const month = (fd.get('month') || '').trim();
+            const fee = Number(fd.get('fee') || 0);
+            if (!name || !month || fee <= 0) return;
+            ex.name = name;
+            ex.className = className;
+            ex.month = month;
+            ex.fee = fee;
+            recalculateAllStudentsDueDates();
+            syncMonthlyBilledFees(false);
+            saveState();
+            closeModal();
+            renderAll();
+            showToast(`Updated "${name}" (${formatINR(fee)}) — ${month}.`);
+        }
+        function deleteExamFee(id) {
+            const ex = (state.examFeeSchedule || []).find(x => x.id === id);
+            if (!ex) return;
+            const paidCount = getExamFeePaidCount(ex);
+            if ((state.lockExamFeesAfterPayment !== false) && paidCount > 0) {
+                showToast(`Cannot delete "${ex.name}" — fees already collected from ${paidCount} student(s).`, 'error');
+                return;
+            }
+            if (paidCount > 0) {
+                if (!Array.isArray(state.cancelledExams)) state.cancelledExams = [];
+                state.cancelledExams.push({ id: ex.id, name: ex.name, className: ex.className || 'All', month: ex.month, fee: Number(ex.fee || 0), cancelledDate: formatDateOnly(new Date()) });
+            }
+            state.examFeeSchedule = (state.examFeeSchedule || []).filter(item => item.id !== id);
+            recalculateAllStudentsDueDates();
+            syncMonthlyBilledFees(false);
+            saveState();
+            renderAll();
+            showToast('Exam fee removed.');
         }
 
         function renderClassesSettings(sub) {
@@ -2316,10 +2979,6 @@
                             <button onclick="state.defaultReminderDays=Math.max(1,Number(document.getElementById('default-reminder-days-input').value)||7); saveState(); renderAll(); showToast('Global reminder duration saved.');" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl">Save</button>
                         </div>
                     </div>
-                    <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 text-indigo-800 flex items-center gap-2">
-                        <i class="fa-solid fa-circle-info"></i>
-                        <span><strong>Fee Billing Mode (Advance / Postpaid)</strong> and <strong>Due Cycle</strong> are now managed securely inside <strong>Admin Panel → Customize Settings</strong>.</span>
-                    </div>
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                             <div class="px-4 py-3 border-b border-slate-100">
@@ -2382,6 +3041,7 @@
             e.preventDefault(); const fd = new FormData(e.target);
             state.feeBillingMode = fd.get('feeBillingMode') || 'advance';
             state.dueDateCycleDays = Number(fd.get('dueDateCycleDays')) || 30;
+            state.students.forEach(s => { s.manualDueDateLock = false; });
             recalculateAllStudentsDueDates();
             saveState(); renderAll(); showToast(`Billing settings saved (${state.feeBillingMode}). All due dates updated & synced!`);
         }
@@ -2569,100 +3229,61 @@
         }
 
         function renderStaffActionsSettings(sub) {
-            const isAdmin = state.currentRole === 'Administrator';
-            const roles = (Array.isArray(state.roles) ? state.roles : DEFAULT_DATA.roles).filter(r => isAdmin || r.name !== 'Administrator');
-            const allUsers = (state.users || []).filter(u => isAdmin || u.role !== 'Administrator');
-            const totalStaff = allUsers.length;
-            const activeTeachers = allUsers.filter(u => u.role === 'Teacher' && u.status === 'Active').length;
-            const activeDirectors = allUsers.filter(u => u.role === 'Director' && u.status === 'Active').length;
-
+            if (!sub) return;
             const q = (staffFilters.search || '').trim().toLowerCase();
-            const roleFilter = (!isAdmin && staffFilters.role === 'Administrator') ? 'All' : (staffFilters.role || 'All');
-            const filteredUsers = allUsers.filter(u => {
-                const matchSearch = !q || (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q);
-                const matchRole = roleFilter === 'All' || u.role === roleFilter;
-                return matchSearch && matchRole;
-            });
-
+            const roleFilter = staffFilters.role || 'All';
+            const users = (state.users || []).filter(u =>
+                u && u.role !== 'Administrator' &&
+                (!q || (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q)) &&
+                (roleFilter === 'All' || u.role === roleFilter)
+            );
+            const roles = (Array.isArray(state.roles) ? state.roles : DEFAULT_DATA.roles).filter(r => r && r.name !== 'Administrator');
             sub.innerHTML = `
-                <div class="space-y-4 text-xs">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-                            <p class="text-[11px] font-semibold text-slate-500">Total Staff</p>
-                            <p class="text-2xl font-extrabold text-slate-900 mt-1">${totalStaff}</p>
+                <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden text-xs">
+                    <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-900">Staff Actions &amp; Accounts</h3>
+                            <p class="text-[11px] text-slate-500">Manage staff users, edit details, or reset passwords.</p>
                         </div>
-                        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-                            <p class="text-[11px] font-semibold text-slate-500">Active Teachers</p>
-                            <p class="text-2xl font-extrabold text-emerald-600 mt-1">${activeTeachers}</p>
-                        </div>
-                        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-                            <p class="text-[11px] font-semibold text-slate-500">Active Directors</p>
-                            <p class="text-2xl font-extrabold text-indigo-600 mt-1">${activeDirectors}</p>
-                        </div>
-                    </div>
-
-                    <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[220px]">
-                            <input type="text" value="${(staffFilters.search || '').replace(/"/g, '&quot;')}" oninput="staffFilters.search = this.value; renderStaffActionsSettings(document.getElementById('settings-sub-content'));" placeholder="Search staff name or ID..." class="w-full sm:w-56 px-3.5 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
-                            <select onchange="staffFilters.role = this.value; renderStaffActionsSettings(document.getElementById('settings-sub-content'));" class="px-3.5 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input type="text" value="${(staffFilters.search || '').replace(/"/g, '&quot;')}" oninput="staffFilters.search=this.value; renderStaffActionsSettings(document.getElementById('settings-sub-content'));" placeholder="Search staff..." class="px-3 py-1.5 border border-slate-200 rounded-xl">
+                            <select onchange="staffFilters.role=this.value; renderStaffActionsSettings(document.getElementById('settings-sub-content'));" class="px-3 py-1.5 border border-slate-200 rounded-xl bg-white">
                                 <option value="All" ${roleFilter === 'All' ? 'selected' : ''}>All Roles</option>
                                 ${roles.map(r => `<option value="${r.name}" ${roleFilter === r.name ? 'selected' : ''}>${r.name}</option>`).join('')}
                             </select>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button onclick="openAddUserModal()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-user-plus mr-1.5"></i>Create Staff User</button>
-                            <button onclick="openStaffResetPasswordPickerModal()" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-key mr-1.5"></i>Reset Password</button>
+                            <button onclick="openAddUserModal()" class="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl"><i class="fa-solid fa-plus mr-1"></i>Add Staff</button>
                         </div>
                     </div>
-
-                    <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left text-xs">
-                                <thead class="bg-slate-50 text-slate-500 font-semibold border-b border-slate-100">
-                                    <tr>
-                                        <th class="px-5 py-3">Name</th>
-                                        <th class="px-4 py-3">User ID</th>
-                                        <th class="px-4 py-3">Role</th>
-                                        <th class="px-4 py-3">Status</th>
-                                        <th class="px-5 py-3 text-right">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-slate-100">
-                                    ${filteredUsers.length ? filteredUsers.map(u => `
-                                        <tr class="hover:bg-slate-50">
-                                            <td class="px-5 py-3.5 font-bold text-slate-900">${u.name}</td>
-                                            <td class="px-4 py-3.5 font-mono text-slate-600">${u.email}</td>
-                                            <td class="px-4 py-3.5 font-semibold text-slate-700">${u.role}</td>
-                                            <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full font-semibold ${u.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${u.status}</span></td>
-                                            <td class="px-5 py-3.5 text-right space-x-1.5 whitespace-nowrap">
-                                                <button onclick="openEditUserModal('${u.id}')" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">Edit</button>
-                                                <button onclick="openResetPasswordModal('${u.id}')" class="px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold">Reset</button>
-                                                ${u.id === state.loggedInUserId ? `<span class="px-2 py-1 text-[11px] text-slate-400 font-semibold">You</span>` : `<button onclick="openDeleteUserModal('${u.id}')" class="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold">Delete</button>`}
-                                            </td>
-                                        </tr>
-                                    `).join('') : `<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">No staff users match your search.</td></tr>`}
-                                </tbody>
-                            </table>
-                        </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-500 font-semibold">
+                                <tr>
+                                    <th class="px-4 py-3">Name</th>
+                                    <th class="px-4 py-3">User ID / Gmail</th>
+                                    <th class="px-4 py-3">Role</th>
+                                    <th class="px-4 py-3">Status</th>
+                                    <th class="px-4 py-3 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                ${users.length ? users.map(u => {
+                                    const isSelf = u.id === state.loggedInUserId;
+                                    const canModify = state.currentRole === 'Administrator' || u.role !== 'Administrator';
+                                    return `<tr class="hover:bg-slate-50">
+                                        <td class="px-4 py-3 font-bold text-slate-900">${u.name}</td>
+                                        <td class="px-4 py-3 font-mono text-slate-600">${u.email}</td>
+                                        <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">${u.role}</span></td>
+                                        <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full font-semibold ${u.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${u.status || 'Active'}</span></td>
+                                        <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                                            ${canModify ? `<button onclick="openEditUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">Edit</button><button onclick="openResetPasswordModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold">Reset Password</button>${isSelf ? `<span class="px-2 py-1 text-[11px] text-slate-400 font-semibold">You</span>` : `<button onclick="openDeleteUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold">Delete</button>`}` : `<span class="text-slate-400 font-semibold">Protected</span>`}
+                                        </td>
+                                    </tr>`;
+                                }).join('') : `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">No staff users match your filter.</td></tr>`}
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             `;
-        }
-
-        function openStaffResetPasswordPickerModal() {
-            const isAdmin = state.currentRole === 'Administrator';
-            const users = (state.users || []).filter(u => isAdmin || u.role !== 'Administrator');
-            if (!users.length) { showToast('No staff users available.', 'error'); return; }
-            openModal(`<div class="px-6 py-4 border-b flex items-center justify-between"><h3 class="font-bold text-slate-900"><i class="fa-solid fa-key text-amber-600 mr-1.5"></i>Reset Staff Password</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="handleStaffResetPasswordPicker(event)" class="p-6 space-y-3 text-xs"><div><label class="block font-semibold text-slate-700 mb-1">Select Staff User *</label><select required name="userId" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">${users.map(u => `<option value="${u.id}">${u.name} (${u.email} • ${u.role})</option>`).join('')}</select></div><div><label class="block font-semibold text-slate-700 mb-1">New Password</label><input name="password" type="password" placeholder="Enter new password (leave blank for Google-only)" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold">Update Password</button></div></form>`);
-        }
-        async function handleStaffResetPasswordPicker(e) {
-            e.preventDefault();
-            const fd = new FormData(e.target);
-            const u = (state.users || []).find(x => x.id === fd.get('userId'));
-            if (!u) return;
-            const rawPass = fd.get('password') || '';
-            u.password = rawPass ? await hashPassword(rawPass) : '';
-            saveState(); closeModal(); renderAll(); showToast(`Password updated for ${u.name}.`);
         }
 
         function getMultiTabSheetData() {
@@ -2689,115 +3310,10 @@
             Object.keys(sheets).filter(n => isAdmin || n !== 'Users').forEach(name => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([sheets[name].headers, ...sheets[name].rows]), name));
             XLSX.writeFile(wb, `Coaching_Database_Backup_${new Date().toISOString().slice(0, 10)}.xlsx`); showToast('All tabs exported as Excel (.xlsx)!');
         }
-        function openStartNewSessionModal() {
-            const gPlural = getGroupLabel(true), cPlural = getClassLabel(true), sPlural = getStudentLabel(true);
-            const defaultDate = formatDateOnly(new Date());
-            openModal(`<div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"><h3 class="font-bold text-indigo-800 flex items-center gap-2"><i class="fa-solid fa-calendar-check"></i> Start New Academic Session</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="confirmStartNewSession(event)" class="p-6 space-y-4 text-xs"><div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 space-y-1"><p class="font-bold">What will happen automatically:</p><ul class="list-disc pl-4 space-y-0.5"><li>Full <strong>Excel (.xlsx) backup</strong> downloads first (100% safe archive).</li><li>Old <strong>Payment receipts</strong> will be cleared to free Firebase space.</li><li>All <strong>${sPlural}, ${cPlural}, ${gPlural}, Users &amp; Enrollment Dates</strong> stay safe.</li><li>Advance credits &amp; (optional) pending dues carry forward cleanly.</li></ul></div><div><label class="block font-semibold text-slate-700 mb-1">New Session Start Date *</label><input required name="sessionStartDate" type="date" value="${defaultDate}" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><label class="inline-flex items-center gap-2 cursor-pointer p-2.5 rounded-xl bg-slate-50 border border-slate-200 w-full"><input name="chargeRegFee" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-indigo-600"><span class="font-semibold text-slate-700">Charge Registration Fee in New Session (Annual Renewal)</span></label><label class="inline-flex items-center gap-2 cursor-pointer p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 w-full"><input name="carryForwardDues" type="checkbox" checked class="w-4 h-4 rounded border-amber-400 text-amber-600"><span class="font-semibold text-amber-900">Carry Forward Pending Dues (keep old Next Due Date until paid)</span></label><label class="inline-flex items-center gap-2 cursor-pointer p-2.5 rounded-xl bg-rose-50/70 border border-rose-200 w-full"><input name="removeInactive" type="checkbox" checked class="w-4 h-4 rounded border-rose-400 text-rose-600"><span class="font-semibold text-rose-900">Remove Inactive ${sPlural.toLowerCase()} on New Session (after Excel backup)</span></label><div><label class="block font-semibold text-slate-700 mb-1">Administrator Password *</label><input required name="password" type="password" placeholder="Enter your Admin password to confirm" class="w-full px-3 py-2 border border-indigo-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"></div><p id="start-session-error" class="hidden text-[11px] text-rose-600 bg-rose-50 px-3 py-2 rounded-lg"></p><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"><i class="fa-solid fa-file-excel mr-1.5"></i>Backup &amp; Start Session</button></div></form>`, 'max-w-lg');
-        }
-        async function confirmStartNewSession(e) {
-            e.preventDefault();
-            const fd = new FormData(e.target);
-            const activeUser = state.users.find(u => u.id === state.loggedInUserId);
-            const err = document.getElementById('start-session-error');
-            if (!activeUser || activeUser.role !== 'Administrator') {
-                if (err) { err.textContent = 'Only an Administrator can start a new session.'; err.classList.remove('hidden'); }
-                return;
-            }
-            const ok = await verifyPassword(fd.get('password'), activeUser.password || '');
-            if (!ok) {
-                if (err) { err.textContent = 'Incorrect Administrator password.'; err.classList.remove('hidden'); }
-                return;
-            }
-            const newStartDate = formatDateOnly(fd.get('sessionStartDate')) || formatDateOnly(new Date());
-            const chargeReg = fd.get('chargeRegFee') === 'on';
-            const carryDues = fd.get('carryForwardDues') === 'on';
-            const removeInactive = fd.get('removeInactive') === 'on';
-            const newSessionMonth = getStudentMonthLabelFromDate(newStartDate);
-
-            const advanceCarryForwards = [];
-            const dueCarryForwards = [];
-            state.students.forEach(s => {
-                if (s.status === 'Inactive') return;
-                const adv = getStudentAdvanceAmount(s);
-                if (adv > 0) advanceCarryForwards.push({ studentId: s.id, studentName: s.name, amount: adv });
-                if (carryDues) {
-                    const pendingBal = Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
-                    if (pendingBal > 0) {
-                        dueCarryForwards.push({
-                            studentId: s.id,
-                            amount: pendingBal,
-                            dueDate: formatDateOnly(s.nextDueDate) || getEndOfMonthDate(s.joinedDate)
-                        });
-                    }
-                }
-            });
-
-            exportAllTabsExcel();
-            let removedCount = 0;
-            if (removeInactive) {
-                const before = state.students.length;
-                state.students = state.students.filter(s => !s.status || s.status === 'Active');
-                removedCount = before - state.students.length;
-            }
-            state.payments = [];
-            state.revertedPaymentIds = [];
-            state.sessionStartDate = newStartDate;
-            state.chargeRegFeeInNewSession = chargeReg;
-            state.carryForwardDuesInNewSession = carryDues;
-            state.students.forEach(s => {
-                if (s.status === 'Inactive') return;
-                s.paidFee = 0;
-                s.totalFee = 0;
-                s.previousDue = 0;
-                s.previousDueDate = '';
-                s.manualDueDateLock = false;
-                s.nextDueDate = getEndOfMonthDate(newStartDate);
-            });
-
-            dueCarryForwards.forEach(dc => {
-                const s = state.students.find(x => x.id === dc.studentId);
-                if (!s) return;
-                s.previousDue = dc.amount;
-                s.previousDueDate = dc.dueDate;
-                s.totalFee = dc.amount;
-                s.nextDueDate = dc.dueDate;
-            });
-
-            advanceCarryForwards.forEach(cf => {
-                const s = state.students.find(x => x.id === cf.studentId);
-                if (!s) return;
-                const txnId = getNextTransactionId();
-                state.payments.push({
-                    id: txnId,
-                    studentId: s.id,
-                    studentName: s.name,
-                    month: newSessionMonth,
-                    monthsCount: 1,
-                    amount: cf.amount,
-                    date: newStartDate,
-                    mode: 'Advance Carry-Forward',
-                    utr: '',
-                    note: 'Carried forward from previous session'
-                });
-                s.paidFee = cf.amount;
-            });
-
-            syncMonthlyBilledFees(false);
-            recalculateAllStudentsDueDates();
-            saveState();
-            closeModal();
-            renderAll();
-            const parts = [];
-            if (removedCount) parts.push(`${removedCount} inactive removed`);
-            if (advanceCarryForwards.length) parts.push(`${advanceCarryForwards.length} advance carried forward`);
-            if (dueCarryForwards.length) parts.push(`${dueCarryForwards.length} pending due carried forward`);
-            showToast(`Backup downloaded! New session started from ${newStartDate}.${parts.length ? ` (${parts.join(', ')})` : ''}`);
-        }
         function renderExportSettings(sub) {
             const sheets = getMultiTabSheetData(), isAdmin = state.currentRole === 'Administrator', tabNames = Object.keys(sheets).filter(n => isAdmin || n !== 'Users');
             sub.innerHTML = `<div class="space-y-4"><div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between text-xs"><div><h3 class="text-sm font-bold">Excel Export & Backup</h3><p class="text-slate-500">Download all records in a single multi-sheet Excel (.xlsx) workbook.</p></div><button onclick="exportAllTabsExcel()" class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold rounded-xl"><i class="fa-solid fa-file-excel mr-1.5"></i>Export All Tabs (.xlsx)</button></div>${isAdmin ? `<div class="bg-white rounded-2xl border border-indigo-200 p-5 flex flex-wrap items-center justify-between gap-3 text-xs"><div><h3 class="text-sm font-bold text-indigo-800 flex items-center gap-2"><i class="fa-solid fa-calendar-check"></i> Academic Session Reset (Start New Session)</h3><p class="text-slate-500 mt-0.5">Downloads full Excel backup first, clears old receipts, and carries forward advances &amp; pending dues.</p></div><button onclick="openStartNewSessionModal()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-calendar-plus mr-1.5"></i>Start New Session</button></div>` : ''}<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">${tabNames.map(name => `<div class="p-3.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between"><div><p class="font-bold">${name}</p><p class="text-[11px] text-slate-500">${sheets[name].rows.length} records</p></div><button onclick="exportSingleSheetExcel('${name}')" class="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold rounded-lg"><i class="fa-solid fa-file-excel mr-1"></i>.xlsx</button></div>`).join('')}</div></div>`;
         }
-
         function renderAdmin(container) {
             const tab = state.activeAdminTab || 'users';
             container.innerHTML = `<div class="space-y-4"><div class="flex flex-wrap gap-2 bg-white p-1.5 rounded-xl border border-slate-200 w-fit"><button onclick="state.activeAdminTab='users'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'users' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Users & Roles</button><button onclick="state.activeAdminTab='roles'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'roles' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Roles & Permissions</button><button onclick="state.activeAdminTab='customize'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'customize' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Customize Settings</button><button onclick="state.activeAdminTab='database'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'database' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Database (Firebase)</button></div><div id="admin-sub-content"></div></div>`;
@@ -2812,7 +3328,6 @@
             const cur = getGroupLabel(false);
             sub.innerHTML = `
                 <div class="space-y-5 text-xs">
-                    <!-- 1. Section / Batch Toggle -->
                     <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-xs">
                         <div class="border-b border-slate-100 pb-3">
                             <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-sliders text-indigo-600"></i> 1. Institute Terminology &amp; Labels</h3>
@@ -2862,8 +3377,6 @@
                                     </select>
                                 </div>
                             </div>
-
-                            <!-- 2. Invoice / Receipt Customization -->
                             <div class="pt-3 border-t border-slate-100 space-y-3">
                                 <h4 class="text-sm font-bold text-slate-900"><i class="fa-solid fa-file-invoice text-emerald-600 mr-1.5"></i>2. Invoice / Receipt Settings</h4>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2886,8 +3399,6 @@
                                     <input name="invoiceFooterNote" type="text" value="${(state.invoiceFooterNote || '').replace(/"/g, '&quot;')}" placeholder="e.g. Fees once paid are non-refundable." class="w-full px-3 py-2 border border-slate-200 rounded-xl">
                                 </div>
                             </div>
-
-                            <!-- 3. WhatsApp Templates -->
                             <div class="pt-3 border-t border-slate-100 space-y-3">
                                 <h4 class="text-sm font-bold text-slate-900"><i class="fa-brands fa-whatsapp text-emerald-600 mr-1.5"></i>3. WhatsApp Message Templates</h4>
                                 <p class="text-[11px] text-slate-500">Leave blank to use the default message. Variables: <code>{institute}</code>, <code>{name}</code>, <code>{receiptId}</code>, <code>{month}</code>, <code>{amount}</code>, <code>{balance}</code>, <code>{dueDate}</code></p>
@@ -2902,8 +3413,6 @@
                                     </div>
                                 </div>
                             </div>
-
-                            <!-- 4. Theme & Table Columns -->
                             <div class="pt-3 border-t border-slate-100 space-y-3">
                                 <h4 class="text-sm font-bold text-slate-900"><i class="fa-solid fa-palette text-fuchsia-600 mr-1.5"></i>4. Theme Color, Contact Fields &amp; Table Columns</h4>
                                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2948,35 +3457,56 @@
                                     </label>
                                 </div>
                             </div>
-
                             <div class="pt-2 flex justify-end">
                                 <button type="submit" class="px-5 py-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-check mr-1.5"></i>Save Customize Settings</button>
                             </div>
                         </form>
                     </div>
-
-                    <!-- 5. Fee Billing Settings (Moved here for Admin-only control) -->
                     <div class="bg-white rounded-2xl border border-indigo-200 p-5 shadow-xs">
                         <div class="mb-3">
                             <h3 class="text-sm font-bold text-indigo-900"><i class="fa-solid fa-calendar-days mr-1.5"></i>5. Fee Billing Settings (Global)</h3>
-                            <p class="text-[11px] text-slate-500 mt-0.5">Switching between <strong>Advance</strong> and <strong>Postpaid</strong> automatically recalculates due dates for all unlocked students and syncs live via Firebase.</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Switching between <strong>Advance</strong> and <strong>Postpaid</strong> automatically recalculates due dates for all students and syncs live via Firebase.</p>
                         </div>
                         <form onsubmit="handleSaveBillingSettings(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
                             <div>
                                 <label class="block font-semibold text-slate-700 mb-1">Fee Billing Mode</label>
                                 <select name="feeBillingMode" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">
                                     <option value="advance" ${state.feeBillingMode === 'advance' ? 'selected' : ''}>Advance (Due on 1st of month)</option>
-                                    <option value="postpaid" ${state.feeBillingMode !== 'advance' ? 'selected' : ''}>Postpaid (Due on last day)</option>
+                                    <option value="postpaid" ${state.feeBillingMode === 'postpaid' ? 'selected' : ''}>Postpaid (Due on last day of month)</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block font-semibold text-slate-700 mb-1">Default Next Due Cycle (Days)</label>
-                                <input required name="dueDateCycleDays" type="number" min="1" value="${state.dueDateCycleDays || 30}" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                                <label class="block font-semibold text-slate-700 mb-1">Due Date Cycle (Days)</label>
+                                <input name="dueDateCycleDays" type="number" min="1" value="${Number(state.dueDateCycleDays || 30)}" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">
                             </div>
-                            <div>
-                                <button type="submit" class="w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl">Save Billing Settings</button>
+                            <div class="flex justify-end">
+                                <button type="submit" class="w-full sm:w-auto px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-check mr-1.5"></i>Save Billing Settings</button>
                             </div>
                         </form>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-fuchsia-200 p-5 shadow-xs space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h3 class="text-sm font-bold text-fuchsia-900"><i class="fa-solid fa-file-pen mr-1.5"></i>6. Exam Settings</h3>
+                                <p class="text-[11px] text-slate-500 mt-0.5">Enable Exam Fees for Schools/Institutes. Once enabled, an <strong>Exam Fees</strong> tab appears inside <strong>Settings</strong> where you can set exam months and fees.</p>
+                            </div>
+                            <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-fuchsia-200 bg-fuchsia-50 cursor-pointer">
+                                <input type="checkbox" ${state.examFeesEnabled ? 'checked' : ''} onchange="state.examFeesEnabled = this.checked; saveState(); renderAll(); showToast(this.checked ? 'Exam Fees enabled! Open Settings → Exam Fees to configure.' : 'Exam Fees disabled.');" class="w-4 h-4 rounded border-fuchsia-300 text-fuchsia-600">
+                                <span class="font-bold ${state.examFeesEnabled ? 'text-fuchsia-700' : 'text-slate-600'}">${state.examFeesEnabled ? 'Enabled' : 'Disabled'}</span>
+                            </label>
+                        </div>
+                        ${state.examFeesEnabled ? `
+                        <div class="pt-3 border-t border-fuchsia-100 flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <p class="font-bold text-slate-800 flex items-center gap-1.5"><i class="fa-solid fa-lock text-amber-600"></i> Lock Exam Fees after payment</p>
+                                <p class="text-[11px] text-slate-500 mt-0.5">When enabled, exams with collected payments cannot be edited or deleted. Turn OFF only if you need to cancel an exam and move collected fees to Advance Credit.</p>
+                            </div>
+                            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-amber-200 bg-amber-50 cursor-pointer">
+                                <input type="checkbox" ${state.lockExamFeesAfterPayment !== false ? 'checked' : ''} onchange="state.lockExamFeesAfterPayment = this.checked; saveState(); renderAll(); showToast(this.checked ? 'Exam Fee Lock enabled.' : 'Exam Fee Lock disabled — exams can now be edited/deleted.');" class="w-4 h-4 rounded border-amber-300 text-amber-600">
+                                <span class="font-bold ${state.lockExamFeesAfterPayment !== false ? 'text-amber-700' : 'text-slate-600'}">${state.lockExamFeesAfterPayment !== false ? 'Locked (ON)' : 'Unlocked (OFF)'}</span>
+                            </label>
+                        </div>
+                        ` : ''}
                     </div>
                 </div>
             `;
@@ -2984,72 +3514,80 @@
         function handleSaveCustomizeSettings(e) {
             e.preventDefault();
             const fd = new FormData(e.target);
-            state.classLabel = fd.get('classLabel') || 'Class';
-            state.studentLabel = fd.get('studentLabel') || 'Student';
-            state.rollLabel = fd.get('rollLabel') || 'Roll No.';
-            state.invoiceTitle = (fd.get('invoiceTitle') || '').trim() || 'Fee Receipt';
+            state.classLabel = (fd.get('classLabel') || 'Class').trim() || 'Class';
+            state.studentLabel = (fd.get('studentLabel') || 'Student').trim() || 'Student';
+            state.rollLabel = (fd.get('rollLabel') || 'Roll No.').trim() || 'Roll No.';
+            state.invoiceTitle = (fd.get('invoiceTitle') || 'Fee Receipt').trim() || 'Fee Receipt';
             state.defaultPaymentMode = fd.get('defaultPaymentMode') || 'UPI';
             state.invoiceFooterNote = (fd.get('invoiceFooterNote') || '').trim();
             state.whatsappReceiptTemplate = (fd.get('whatsappReceiptTemplate') || '').trim();
             state.whatsappReminderTemplate = (fd.get('whatsappReminderTemplate') || '').trim();
             state.themeColor = fd.get('themeColor') || 'indigo';
+            state.contactFieldMode = fd.get('contactFieldMode') || 'mobile';
+            state.defaultReminderChannel = fd.get('defaultReminderChannel') || 'whatsapp';
             state.showFatherNameCol = fd.get('showFatherNameCol') === 'on';
             state.showMobileCol = fd.get('showMobileCol') === 'on';
             state.allowAdvancePayment = fd.get('allowAdvancePayment') === 'on';
-            state.contactFieldMode = fd.get('contactFieldMode') || 'mobile';
-            state.defaultReminderChannel = fd.get('defaultReminderChannel') || 'whatsapp';
             applyThemeColor();
             saveState();
             renderAll();
-            showToast('Customize Settings saved & synced!');
+            showToast('Customize settings saved & synced!');
         }
-
-        function renderRolesAdmin(sub) {
-            const roles = Array.isArray(state.roles) ? state.roles : DEFAULT_DATA.roles;
-            sub.innerHTML = `
-                <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden text-xs">
-                    <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <h3 class="text-sm font-bold text-slate-900">Roles & Permissions</h3>
-                            <p class="text-[11px] text-slate-500">Toggle permissions for each role. Changes apply immediately.</p>
-                        </div>
-                        <button onclick="openAddRoleModal()" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-plus mr-1.5"></i>Add Custom Role</button>
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-xs">
-                            <thead class="bg-slate-50 text-slate-500 font-semibold border-b border-slate-100">
-                                <tr>
-                                    <th class="px-5 py-3">Role Name</th>
-                                    ${PERMISSION_META.map(p => `<th class="px-3 py-3 text-center whitespace-nowrap">${p.label}</th>`).join('')}
-                                    <th class="px-5 py-3 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                                ${roles.map(r => {
-                                    const userCount = (state.users || []).filter(u => u.role === r.name).length;
-                                    const isProtected = r.name === 'Administrator';
-                                    return `
-                                        <tr class="hover:bg-slate-50">
-                                            <td class="px-5 py-3.5">
-                                                <p class="font-bold text-slate-900">${r.name}</p>
-                                                <p class="text-[11px] text-slate-400">${userCount} user${userCount === 1 ? '' : 's'} • ${r.isSystem ? 'System' : 'Custom'}</p>
-                                            </td>
-                                            ${PERMISSION_META.map(p => {
-                                                const checked = Boolean(r.permissions && r.permissions[p.key]);
-                                                const disabled = isProtected && p.key === 'canAccessAdmin';
-                                                return `<td class="px-3 py-3.5 text-center"><input type="checkbox" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''} onchange="toggleRolePermission('${r.name.replace(/'/g, "\\'")}', '${p.key}', this.checked)" class="w-4 h-4 rounded border-slate-300 text-brand-600 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"></td>`;
-                                            }).join('')}
-                                            <td class="px-5 py-3.5 text-right">
-                                                ${isProtected ? `<span class="text-slate-400 font-semibold">Protected</span>` : `<button onclick="deleteRole('${r.name.replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold">Delete</button>`}
-                                            </td>
-                                        </tr>
-                                    `;
-                                }).join('')}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            `;
+        function openStartNewSessionModal() {
+            const today = formatDateOnly(new Date());
+            openModal(`<div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"><h3 class="font-bold text-indigo-800 flex items-center gap-2"><i class="fa-solid fa-calendar-plus"></i> Start New Academic Session</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="confirmStartNewSession(event)" class="p-6 space-y-4 text-xs"><div class="p-3 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-800">A full <strong>Excel backup (.xlsx)</strong> will be downloaded automatically before resetting receipts for the new session.</div><div><label class="block font-semibold text-slate-700 mb-1">New Session Start Date *</label><input required name="sessionStartDate" type="date" value="${today}" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div class="space-y-2"><label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="carryForwardDues" checked class="w-4 h-4 rounded border-slate-300 text-indigo-600"><span class="font-semibold text-slate-700">Carry forward pending dues &amp; advance credits</span></label><label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="chargeRegFee" class="w-4 h-4 rounded border-slate-300 text-indigo-600"><span class="font-semibold text-slate-700">Charge Registration Fee again in the new session</span></label></div><div><label class="block font-semibold text-slate-700 mb-1">Administrator Password *</label><input required name="password" type="password" placeholder="Enter your Admin password to confirm" class="w-full px-3 py-2 border border-rose-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500"></div><p id="new-session-error" class="hidden text-[11px] text-rose-600 bg-rose-50 px-3 py-2 rounded-lg"></p><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"><i class="fa-solid fa-check mr-1.5"></i>Backup &amp; Start Session</button></div></form>`, 'max-w-lg');
+        }
+        async function confirmStartNewSession(e) {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const err = document.getElementById('new-session-error');
+            const activeUser = state.users.find(u => u.id === state.loggedInUserId);
+            if (!activeUser || activeUser.role !== 'Administrator') {
+                if (err) { err.textContent = 'Only an Administrator can start a new session.'; err.classList.remove('hidden'); }
+                return;
+            }
+            const ok = await verifyPassword(fd.get('password'), activeUser.password || '');
+            if (!ok) {
+                if (err) { err.textContent = 'Incorrect Administrator password.'; err.classList.remove('hidden'); }
+                return;
+            }
+            const startDate = formatDateOnly(fd.get('sessionStartDate')) || formatDateOnly(new Date());
+            const carryDues = fd.get('carryForwardDues') === 'on';
+            const chargeReg = fd.get('chargeRegFee') === 'on';
+            if (typeof XLSX !== 'undefined') exportAllTabsExcel();
+            state.sessionStartDate = startDate;
+            state.carryForwardDuesInNewSession = carryDues;
+            state.chargeRegFeeInNewSession = chargeReg;
+            state.students.forEach(s => {
+                const total = Number(s.totalFee || 0);
+                const paid = Number(s.paidFee || 0);
+                const bal = Math.max(0, total - paid);
+                const adv = Math.max(0, paid - total);
+                const cls = state.classes.find(c => c.name === s.className);
+                const monthlyFee = cls ? Number(cls.tuitionFee || 0) : 0;
+                const regFee = (chargeReg && cls) ? Number(cls.registrationFee || 0) : 0;
+                const baseNewFee = monthlyFee + regFee;
+                if (carryDues) {
+                    s.previousDue = bal;
+                    s.previousDueDate = bal > 0 ? (formatDateOnly(s.nextDueDate) || startDate) : '';
+                    s.totalFee = baseNewFee + bal;
+                    s.paidFee = adv;
+                } else {
+                    s.previousDue = 0;
+                    s.previousDueDate = '';
+                    s.totalFee = baseNewFee;
+                    s.paidFee = 0;
+                }
+                s.manualDueDateLock = false;
+                s.nextDueDate = getEndOfMonthDate(startDate);
+            });
+            state.payments = [];
+            state.revertedPaymentIds = [];
+            recalculateAllStudentsDueDates();
+            saveState();
+            closeModal();
+            renderAll();
+            showToast(`New session started (${startDate})! Excel backup downloaded.`);
         }
         function toggleRolePermission(roleName, permKey, checked) {
             const role = (state.roles || []).find(r => r.name === roleName);
@@ -3057,6 +3595,50 @@
             if (!role.permissions) role.permissions = {};
             role.permissions[permKey] = Boolean(checked);
             saveState(); renderAll(); showToast(`Updated "${roleName}" permissions.`);
+        }
+        function renderRolesAdmin(sub) {
+            if (!sub) return;
+            const roles = Array.isArray(state.roles) ? state.roles : DEFAULT_DATA.roles;
+            sub.innerHTML = `
+                <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden text-xs">
+                    <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-900">Roles &amp; Permissions</h3>
+                            <p class="text-[11px] text-slate-500">Control what each role can view or edit across the portal.</p>
+                        </div>
+                        <button onclick="openAddRoleModal()" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl shadow-sm"><i class="fa-solid fa-plus mr-1.5"></i>Add Custom Role</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-500 font-semibold">
+                                <tr>
+                                    <th class="px-4 py-3">Role Name</th>
+                                    ${PERMISSION_META.map(p => `<th class="px-3 py-3 text-center">${p.label}</th>`).join('')}
+                                    <th class="px-4 py-3 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                ${roles.map(r => {
+                                    const perms = r.permissions || {};
+                                    const isAdminRole = r.name === 'Administrator';
+                                    return `<tr class="hover:bg-slate-50">
+                                        <td class="px-4 py-3 font-bold text-slate-900 whitespace-nowrap">
+                                            ${r.name}
+                                            ${r.isSystem ? `<span class="ml-1.5 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">System</span>` : ''}
+                                        </td>
+                                        ${PERMISSION_META.map(p => `<td class="px-3 py-3 text-center">
+                                            <input type="checkbox" ${perms[p.key] ? 'checked' : ''} ${isAdminRole ? 'disabled' : ''} onchange="toggleRolePermission('${r.name.replace(/'/g, "\\'")}', '${p.key}', this.checked)" class="w-4 h-4 rounded border-slate-300 text-brand-600 ${isAdminRole ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}">
+                                        </td>`).join('')}
+                                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                                            ${!r.isSystem && !isAdminRole ? `<button onclick="deleteRole('${r.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Delete</button>` : `<span class="text-[11px] text-slate-400 font-semibold">${isAdminRole ? 'Full Access' : 'Protected'}</span>`}
+                                        </td>
+                                    </tr>`;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
         }
         function openAddRoleModal() {
             openModal(`<div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"><h3 class="font-bold text-slate-900">Add Custom Role</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button></div><form onsubmit="handleAddRole(event)" class="p-6 space-y-4 text-xs"><div><label class="block font-semibold text-slate-700 mb-1">Role Name *</label><input required name="name" type="text" placeholder="e.g. Accountant" class="w-full px-3 py-2 border border-slate-200 rounded-xl"></div><div class="space-y-2"><p class="font-semibold text-slate-700">Permissions</p>${PERMISSION_META.map(p => `<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="${p.key}" class="w-4 h-4 rounded border-slate-300 text-brand-600"><span>${p.label}</span></label>`).join('')}</div><div class="pt-2 flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button><button type="submit" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-semibold">Create Role</button></div></form>`);
@@ -3075,6 +3657,7 @@
             state.roles = state.roles.filter(r => r.name !== roleName);
             saveState(); renderAll(); showToast(`Role "${roleName}" deleted.`);
         }
+
         function renderUsersAdmin(sub) {
             sub.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 overflow-hidden"><div class="px-4 py-3 border-b flex items-center justify-between"><h3 class="text-sm font-bold">Staff Users & Roles</h3><button onclick="openAddUserModal()" class="px-3 py-1.5 bg-brand-600 text-white text-xs font-semibold rounded-lg"><i class="fa-solid fa-plus mr-1"></i>Add Staff User</button></div><div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50 text-slate-500 font-semibold"><tr><th class="px-4 py-3">Name</th><th class="px-4 py-3">User ID / Gmail</th><th class="px-4 py-3">Role</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr></thead><tbody class="divide-y divide-slate-100">${state.users.map(u => {
                 const isSelf = u.id === state.loggedInUserId;
@@ -3088,9 +3671,14 @@
         }
         async function handleAddUser(e) {
             e.preventDefault(); const fd = new FormData(e.target);
+            const selectedRole = fd.get('role');
+            if (state.currentRole !== 'Administrator' && selectedRole === 'Administrator') {
+                showToast('Only an Administrator can create Administrator accounts.', 'error');
+                return;
+            }
             const rawPass = fd.get('password') || '';
             const hashedPass = rawPass ? await hashPassword(rawPass) : '';
-            state.users.push({ id: 'USR-' + Date.now(), name: fd.get('name').trim(), email: fd.get('email').trim(), password: hashedPass, role: fd.get('role'), status: 'Active' });
+            state.users.push({ id: 'USR-' + Date.now(), name: fd.get('name').trim(), email: fd.get('email').trim(), password: hashedPass, role: selectedRole, status: 'Active' });
             saveState(); closeModal(); renderAll(); showToast('Staff user created.');
         }
         function openEditUserModal(userId) {
@@ -3285,6 +3873,26 @@
             } catch {}
             saveState(true); initFirebaseListener(); renderAll(); showToast('Firebase connected!');
         }
+        function openRestoreBackupModal() {
+            openModal(`<div class="px-6 py-4 border-b flex justify-between"><h3 class="font-bold">Restore Backup (.xlsx)</h3><button onclick="closeModal()">✕</button></div><form onsubmit="handleRestoreBackupFiles(event)" class="p-6 space-y-4 text-xs"><p class="text-slate-600">Upload your multi-sheet Excel backup (<code>.xlsx</code> / <code>.xls</code>) exported from <strong>Export All Tabs (.xlsx)</strong>.</p><input id="restore-backup-files" required type="file" accept=".xlsx,.xls" class="w-full px-3 py-2 border rounded-xl bg-slate-50"><div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl">Cancel</button><button type="submit" class="px-4 py-2 bg-amber-600 text-white rounded-xl font-semibold">Restore & Push</button></div></form>`);
+        }
+        async function handleRestoreBackupFiles(e) {
+            e.preventDefault(); const file = document.getElementById('restore-backup-files').files[0]; if (!file || typeof XLSX === 'undefined') return;
+            const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
+            wb.SheetNames.forEach(name => {
+                const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' }); if (rows.length < 2) return;
+                const h = rows[0].map(x => String(x || '').toLowerCase().trim()), idx = k => h.indexOf(k.toLowerCase()), data = rows.slice(1);
+                if (name === 'Classes' || name === 'Courses' || name === 'Grades' || name === 'Standards') state.classes = data.map(r => ({ id: r[idx('ID')] || getNextClassId(), name: r[idx('Class Name')] || r[idx('Course Name')] || r[idx('Grade Name')] || r[idx('Standard Name')] || '', tuitionFee: Number(r[idx('Tuition Fee')] || 0), registrationFee: Number(r[idx('Registration Fee')] || 0), defaultDiscount: 0, status: 'Active' })).filter(c => c.name);
+                else if (name === 'Batches' || name === 'Sections') state.batches = data.map(r => ({ id: r[idx('ID')] || getNextBatchId(), name: r[idx('Section Name')] || r[idx('Batch Name')] || '', className: r[idx('Class Name')] || r[idx('Course Name')] || '', schedule: r[idx('Schedule')] || '', capacity: Number(r[idx('Capacity')] || 30), status: 'Active' })).filter(b => b.name);
+                else if (name === 'Students' || name === 'Candidates' || name === 'Trainees') state.students = data.map(r => ({ id: r[idx('ID')] || getNextStudentId(), rollNo: idx('Roll No.') !== -1 ? String(r[idx('Roll No.')] || '').trim() : (idx('Admission No.') !== -1 ? String(r[idx('Admission No.')] || '').trim() : ''), name: r[idx('Name')] || '', fatherName: idx("Father's Name") !== -1 ? (r[idx("Father's Name")] || '') : '', phone: r[idx('Phone')] || '', email: r[idx('Email')] || '', className: r[idx('Class')] || r[idx('Course')] || r[idx('Grade')] || '', batchName: idx('Section') !== -1 ? (r[idx('Section')] || '') : (r[idx('Batch')] || ''), joinedDate: formatDateOnly(r[idx('Joined Date')]), nextDueDate: formatDateOnly(r[idx('Next Due Date')]), totalFee: Number(r[idx('Total Fee')] || 0), paidFee: Number(r[idx('Paid Fee')] || 0), status: (idx('Status') !== -1 && r[idx('Status')]) ? String(r[idx('Status')]).trim() : 'Active', address: r[idx('Address')] || '' })).filter(s => s.name);
+                else if (name === 'Payments') state.payments = data.map(r => ({ id: r[idx('Receipt ID')] || getNextTransactionId(), studentId: r[idx('Student ID')] || '', studentName: r[idx('Student Name')] || r[idx('Name')] || '', month: r[idx('Month')] || '', date: formatDateOnly(r[idx('Date')]), mode: r[idx('Mode')] || 'Cash', utr: idx('UTR No.') !== -1 ? (r[idx('UTR No.')] || '') : '', amount: Number(r[idx('Amount')] || 0), note: r[idx('Note')] || '' })).filter(p => p.id && p.amount > 0);
+                else if (name === 'Users') state.users = data.map(r => ({ id: r[idx('ID')] || ('USR-' + Date.now()), name: r[idx('Name')] || '', email: r[idx('User ID')] || '', password: r[idx('Password')] || '', role: r[idx('Role')] || 'Teacher', status: r[idx('Status')] || 'Active' })).filter(u => u.email);
+            });
+            await ensurePasswordsHashed(false);
+            saveState(true); applyInstituteBranding(); closeModal();
+            if (isFirebaseConnected()) await syncDatabaseNow(false); else renderAll();
+            showToast('Backup restored from Excel!');
+        }
         async function syncDatabaseNow(isAuto = false) {
             state.sheetConfig.lastSynced = new Date().toLocaleString('en-IN'); saveState(true);
             if (!isFirebaseConnected() || !fbDb) { if (!isAuto) showToast('Saved locally.'); return; }
@@ -3301,6 +3909,7 @@
             } catch (err) {
                 console.error('Push error:', err);
                 updateSyncIndicator('error', 'Push Failed');
+                if (!isAuto) showToast('Push failed.', 'error');
             }
         }
         async function pullDatabaseFromSheets(isSilent = false) {
@@ -3334,26 +3943,6 @@
                 console.error('Pull error:', err);
                 if (!isSilent) showToast('Pull failed.', 'error');
             }
-        }
-        function openRestoreBackupModal() {
-            openModal(`<div class="px-6 py-4 border-b flex justify-between"><h3 class="font-bold">Restore Backup (.xlsx)</h3><button onclick="closeModal()">✕</button></div><form onsubmit="handleRestoreBackupFiles(event)" class="p-6 space-y-4 text-xs"><p class="text-slate-600">Upload your multi-sheet Excel backup (<code>.xlsx</code> / <code>.xls</code>) exported from <strong>Export All Tabs (.xlsx)</strong>.</p><input id="restore-backup-files" required type="file" accept=".xlsx,.xls" class="w-full px-3 py-2 border rounded-xl bg-slate-50"><div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl">Cancel</button><button type="submit" class="px-4 py-2 bg-amber-600 text-white rounded-xl font-semibold">Restore & Push</button></div></form>`);
-        }
-        async function handleRestoreBackupFiles(e) {
-            e.preventDefault(); const file = document.getElementById('restore-backup-files').files[0]; if (!file || typeof XLSX === 'undefined') return;
-            const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
-            wb.SheetNames.forEach(name => {
-                const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' }); if (rows.length < 2) return;
-                const h = rows[0].map(x => String(x || '').toLowerCase().trim()), idx = k => h.indexOf(k.toLowerCase()), data = rows.slice(1);
-                if (name === 'Classes' || name === 'Courses' || name === 'Grades' || name === 'Standards') state.classes = data.map(r => ({ id: r[idx('ID')] || getNextClassId(), name: r[idx('Class Name')] || r[idx('Course Name')] || r[idx('Grade Name')] || r[idx('Standard Name')] || '', tuitionFee: Number(r[idx('Tuition Fee')] || 0), registrationFee: Number(r[idx('Registration Fee')] || 0), defaultDiscount: 0, status: 'Active' })).filter(c => c.name);
-                else if (name === 'Batches' || name === 'Sections') state.batches = data.map(r => ({ id: r[idx('ID')] || getNextBatchId(), name: r[idx('Section Name')] || r[idx('Batch Name')] || '', className: r[idx('Class Name')] || r[idx('Course Name')] || '', schedule: r[idx('Schedule')] || '', capacity: Number(r[idx('Capacity')] || 30), status: 'Active' })).filter(b => b.name);
-                else if (name === 'Students' || name === 'Candidates' || name === 'Trainees') state.students = data.map(r => ({ id: r[idx('ID')] || getNextStudentId(), rollNo: idx('Roll No.') !== -1 ? String(r[idx('Roll No.')] || '').trim() : (idx('Admission No.') !== -1 ? String(r[idx('Admission No.')] || '').trim() : ''), name: r[idx('Name')] || '', fatherName: idx("Father's Name") !== -1 ? (r[idx("Father's Name")] || '') : '', phone: r[idx('Phone')] || '', email: r[idx('Email')] || '', className: r[idx('Class')] || r[idx('Course')] || r[idx('Grade')] || '', batchName: idx('Section') !== -1 ? (r[idx('Section')] || '') : (r[idx('Batch')] || ''), joinedDate: formatDateOnly(r[idx('Joined Date')]), nextDueDate: formatDateOnly(r[idx('Next Due Date')]), totalFee: Number(r[idx('Total Fee')] || 0), paidFee: Number(r[idx('Paid Fee')] || 0), status: (idx('Status') !== -1 && r[idx('Status')]) ? String(r[idx('Status')]).trim() : 'Active', address: r[idx('Address')] || '' })).filter(s => s.name);
-                else if (name === 'Payments') state.payments = data.map(r => ({ id: r[idx('Receipt ID')] || getNextTransactionId(), studentId: r[idx('Student ID')] || '', studentName: r[idx('Student Name')] || r[idx('Name')] || '', month: r[idx('Month')] || '', date: formatDateOnly(r[idx('Date')]), mode: r[idx('Mode')] || 'Cash', utr: idx('UTR No.') !== -1 ? (r[idx('UTR No.')] || '') : '', amount: Number(r[idx('Amount')] || 0), note: r[idx('Note')] || '' })).filter(p => p.id && p.amount > 0);
-                else if (name === 'Users') state.users = data.map(r => ({ id: r[idx('ID')] || ('USR-' + Date.now()), name: r[idx('Name')] || '', email: r[idx('User ID')] || '', password: r[idx('Password')] || '', role: r[idx('Role')] || 'Teacher', status: r[idx('Status')] || 'Active' })).filter(u => u.email);
-            });
-            await ensurePasswordsHashed(false);
-            saveState(true); applyInstituteBranding(); closeModal();
-            if (isFirebaseConnected()) await syncDatabaseNow(false); else renderAll();
-            showToast('Backup restored from Excel!');
         }
 
         // Immediately set Auth View on script load to avoid flashing the dashboard
