@@ -68,9 +68,9 @@
                         Portal Access
                     </div>
                     <h3 class="text-2xl font-extrabold bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-rose-500 bg-clip-text text-transparent">Welcome back</h3>
-                    <p class="text-xs text-slate-500">Enter your user ID and password to access the dashboard.</p>
+                    <p id="login-subtitle" class="text-xs text-slate-500">Enter your user ID and password to access the dashboard.</p>
                 </div>
-                <form onsubmit="handleLoginSubmit(event)" autocomplete="off" class="space-y-4">
+                <form id="local-login-form" onsubmit="handleLoginSubmit(event)" autocomplete="off" class="space-y-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1.5">User ID</label>
                         <div class="relative">
@@ -88,12 +88,12 @@
                     <p id="login-error" class="hidden text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
                     <button type="submit" class="w-full py-2.5 px-4 bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-rose-500 hover:opacity-95 text-white text-sm font-semibold rounded-xl shadow-md transition">Sign In to Dashboard</button>
                 </form>
-                <div class="relative flex items-center py-1">
+                <div id="login-or-divider" class="relative flex items-center py-1">
                     <div class="flex-grow border-t border-slate-200"></div>
                     <span class="shrink-0 mx-3 text-[11px] font-semibold text-slate-400">OR</span>
                     <div class="flex-grow border-t border-slate-200"></div>
                 </div>
-                <button type="button" onclick="handleGoogleSignIn(this)" class="w-full py-2.5 px-4 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl shadow-sm flex items-center justify-center gap-2.5 transition">
+                <button id="google-signin-btn" type="button" onclick="handleGoogleSignIn(this)" class="w-full py-2.5 px-4 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl shadow-sm flex items-center justify-center gap-2.5 transition">
                     <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                         <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"></path>
                         <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"></path>
@@ -187,6 +187,17 @@
         const FB_DISCONNECTED_KEY = 'apex_fb_disconnected';
         const LAST_ACTIVITY_KEY = 'apex_last_activity_at';
 
+        // Safe backup of the original live Firebase config so reconnecting or embedding works anytime
+        const LIVE_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyBDIXpm0iKk0ps1mjTQ4BQcALiZfnmDATA",
+            authDomain: "demoacademy-37926.firebaseapp.com",
+            projectId: "demoacademy-37926",
+            storageBucket: "",
+            messagingSenderId: "",
+            appId: "1:244157633442:web:958a224a3dc3b5b17f58fb",
+            collectionPath: "demoacademy/main"
+        };
+
         let fbApp = null, fbDb = null, fbUnsubscribe = null, fbSubUnsubs = [], isApplyingRemoteUpdate = false;
         let isPaymentTxnInFlight = false;
 
@@ -239,6 +250,9 @@
             batchReminderDays: {},
             autoLogoutEnabled: true,
             autoLogoutMinutes: 30,
+            portalActive: true,
+            directorCanAddStaff: true,
+            maxUsers: 10,
             contactSupport: { phone: '', email: '', note: 'Need help or facing any issue? Reach out to us anytime.' },
             sheetConfig: { sheetId: '', sheetName: 'Firebase Firestore', webAppUrl: '', lastSynced: 'Not synced yet', autoSync: true },
             firebaseConfig: {
@@ -1049,6 +1063,9 @@
                 classReminderDays: state.classReminderDays || {}, batchReminderDays: state.batchReminderDays || {},
                 autoLogoutEnabled: state.autoLogoutEnabled !== false,
                 autoLogoutMinutes: Math.max(1, Number(state.autoLogoutMinutes || 30)),
+                portalActive: state.portalActive !== false,
+                directorCanAddStaff: state.directorCanAddStaff !== false,
+                maxUsers: Math.max(1, Number(state.maxUsers || 10)),
                 contactSupport: state.contactSupport || DEFAULT_DATA.contactSupport,
                 revertedPaymentIds: state.revertedPaymentIds || [],
                 users: state.users || DEFAULT_DATA.users, roles: state.roles || DEFAULT_DATA.roles,
@@ -1147,6 +1164,9 @@
                 if (data.batchReminderDays && typeof data.batchReminderDays === 'object') state.batchReminderDays = data.batchReminderDays;
                 if (data.autoLogoutEnabled !== undefined) state.autoLogoutEnabled = Boolean(data.autoLogoutEnabled);
                 if (data.autoLogoutMinutes !== undefined) state.autoLogoutMinutes = Math.max(1, Number(data.autoLogoutMinutes) || 30);
+                if (data.portalActive !== undefined) state.portalActive = Boolean(data.portalActive);
+                if (data.directorCanAddStaff !== undefined) state.directorCanAddStaff = Boolean(data.directorCanAddStaff);
+                if (data.maxUsers !== undefined) state.maxUsers = Math.max(1, Number(data.maxUsers) || 10);
                 if (data.contactSupport && typeof data.contactSupport === 'object') state.contactSupport = { ...DEFAULT_DATA.contactSupport, ...data.contactSupport };
                 if (Array.isArray(data.classes) && data.storageMode !== 'subcollections_v2') state.classes = data.classes;
                 if (Array.isArray(data.batches) && data.storageMode !== 'subcollections_v2') state.batches = data.batches;
@@ -1182,10 +1202,28 @@
                 fbUnsubscribe = docRef.onSnapshot(
                     (snap) => {
                         if (isPaymentTxnInFlight) return;
-                        if (snap.exists) { applyRemoteSnapshot(snap.data()); updateSyncIndicator('synced', 'Firebase Live'); applyInstituteBranding(); if (state.isAuthenticated && document.getElementById('modal-overlay').classList.contains('hidden')) renderAll(); }
-                        else { updateSyncIndicator('synced', 'Firebase Ready'); syncDatabaseNow(true); }
+                        if (snap.exists) {
+                            applyRemoteSnapshot(snap.data());
+                            updateSyncIndicator('synced', 'Firebase Live');
+                            applyInstituteBranding();
+                            if (state.isAuthenticated && state.portalActive === false && state.currentRole !== 'Administrator') {
+                                handleLogout('Subscription paused. Please contact Administrator / Support.');
+                                return;
+                            }
+                            if (state.isAuthenticated && document.getElementById('modal-overlay').classList.contains('hidden')) renderAll();
+                        } else {
+                            updateSyncIndicator('synced', 'Firebase Ready');
+                            syncDatabaseNow(true);
+                        }
                     },
-                    (err) => { console.error('Firestore listener error:', err); updateSyncIndicator('error', err && err.code === 'permission-denied' ? 'Permission Denied' : 'Firebase Error'); }
+                    (err) => {
+                        if (err && err.code === 'permission-denied') {
+                            updateSyncIndicator('local', 'Sign In Required');
+                            return;
+                        }
+                        console.error('Firestore listener error:', err);
+                        updateSyncIndicator('error', 'Firebase Error');
+                    }
                 );
                 const subCols = ['students', 'payments', 'classes', 'batches'];
                 subCols.forEach(colName => {
@@ -1211,7 +1249,13 @@
                         } finally { isApplyingRemoteUpdate = false; }
                         updateSyncIndicator('synced', 'Firebase Live');
                         if (state.isAuthenticated && document.getElementById('modal-overlay').classList.contains('hidden')) renderAll();
-                    }, (err) => console.error(`Sub-collection ${colName} error:`, err));
+                    }, (err) => {
+                        if (err && err.code === 'permission-denied') {
+                            updateSyncIndicator('local', 'Sign In Required');
+                            return;
+                        }
+                        console.error(`Sub-collection ${colName} error:`, err);
+                    });
                     fbSubUnsubs.push(unsub);
                 });
             } catch (err) { console.error('Firebase init error:', err); updateSyncIndicator('error', 'Init Error'); }
@@ -1373,6 +1417,22 @@
             const loginEl = document.getElementById('login-screen');
             const appEl = document.getElementById('app-shell');
             if (!loginEl || !appEl) return;
+
+            // Auto-Switch Login Mode: Live (Firebase Connected) = Google Sign-In Only, Demo/Local = User ID & Password
+            const isLive = isFirebaseConnected();
+            const localForm = document.getElementById('local-login-form');
+            const orDivider = document.getElementById('login-or-divider');
+            const googleBtn = document.getElementById('google-signin-btn');
+            const subtitleEl = document.getElementById('login-subtitle');
+            if (localForm) localForm.style.display = isLive ? 'none' : 'block';
+            if (orDivider) orDivider.style.display = isLive ? 'none' : 'flex';
+            if (googleBtn) googleBtn.style.display = isLive ? 'flex' : 'none';
+            if (subtitleEl) {
+                subtitleEl.textContent = isLive
+                    ? 'Sign in securely with your registered Google account.'
+                    : 'Demo / Local Mode: Enter your User ID and password.';
+            }
+
             if (state.isAuthenticated) {
                 if (state.autoLogoutEnabled !== false) {
                     const savedLast = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
@@ -1774,13 +1834,17 @@
                 if (errEl) { errEl.textContent = 'Invalid User ID or password.'; errEl.classList.remove('hidden'); }
                 return;
             }
+            if (state.portalActive === false && user.role !== 'Administrator') {
+                if (errEl) { errEl.textContent = 'Subscription Paused / Portal Disabled. Please contact Support.'; errEl.classList.remove('hidden'); }
+                return;
+            }
             state.isAuthenticated = true;
             state.loggedInUserId = user.id;
             state.currentRole = user.role;
             state.activeTab = 'dashboard';
             try { localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now())); } catch {}
             saveState(true);
-            if (isFirebaseConnected()) {
+            if (isFirebaseConnected() && typeof firebase !== 'undefined' && firebase.auth && fbApp && firebase.auth(fbApp).currentUser) {
                 await pullDatabaseFromSheets(true);
             }
             updateAuthView();
@@ -1809,6 +1873,11 @@
                 if (user.status && user.status !== 'Active') {
                     await auth.signOut();
                     if (errEl) { errEl.textContent = 'This account is inactive. Contact the Administrator.'; errEl.classList.remove('hidden'); }
+                    return;
+                }
+                if (state.portalActive === false && user.role !== 'Administrator') {
+                    await auth.signOut();
+                    if (errEl) { errEl.textContent = 'Subscription Paused / Portal Disabled. Please contact Support.'; errEl.classList.remove('hidden'); }
                     return;
                 }
                 state.isAuthenticated = true;
@@ -3557,11 +3626,12 @@
         }
         function renderAdmin(container) {
             const tab = state.activeAdminTab || 'users';
-            container.innerHTML = `<div class="space-y-4"><div class="flex flex-wrap gap-2 bg-white p-1.5 rounded-xl border border-slate-200 w-fit"><button onclick="state.activeAdminTab='users'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'users' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Users & Roles</button><button onclick="state.activeAdminTab='roles'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'roles' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Roles & Permissions</button><button onclick="state.activeAdminTab='customize'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'customize' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Customize Settings</button><button onclick="state.activeAdminTab='database'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'database' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Database (Firebase)</button></div><div id="admin-sub-content"></div></div>`;
+            container.innerHTML = `<div class="space-y-4"><div class="flex flex-wrap gap-2 bg-white p-1.5 rounded-xl border border-slate-200 w-fit"><button onclick="state.activeAdminTab='users'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'users' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Users & Roles</button><button onclick="state.activeAdminTab='roles'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'roles' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Roles & Permissions</button><button onclick="state.activeAdminTab='customize'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'customize' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Customize Settings</button><button onclick="state.activeAdminTab='security'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'security' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}"><i class="fa-solid fa-shield-halved mr-1"></i>Security</button><button onclick="state.activeAdminTab='database'; saveState(); renderAll();" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg ${tab === 'database' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">Database (Firebase)</button></div><div id="admin-sub-content"></div></div>`;
             const sub = document.getElementById('admin-sub-content');
             if (tab === 'users') renderUsersAdmin(sub);
             else if (tab === 'roles') renderRolesAdmin(sub);
             else if (tab === 'customize') renderCustomizeAdmin(sub);
+            else if (tab === 'security') renderSecurityAdmin(sub);
             else renderDatabaseAdmin(sub);
         }
 
@@ -3842,12 +3912,30 @@
         }
         function openAddUserModal() {
             const isAdmin = state.currentRole === 'Administrator';
+            if (!isAdmin && state.directorCanAddStaff === false) {
+                showToast('Adding new staff accounts is disabled by the Administrator.', 'error');
+                return;
+            }
+            const maxLimit = Math.max(1, Number(state.maxUsers || 10));
+            if (!isAdmin && (state.users || []).length >= maxLimit) {
+                showToast(`Staff user limit reached (${maxLimit}). Contact Administrator to increase limit.`, 'error');
+                return;
+            }
             const allowedRoles = (state.roles || []).filter(r => isAdmin || r.name !== 'Administrator');
             openModal(`<div class="px-6 py-4 border-b flex justify-between"><h3 class="font-bold">Create Staff User</h3><button onclick="closeModal()">✕</button></div><form onsubmit="handleAddUser(event)" class="p-6 space-y-3 text-xs"><input required name="name" placeholder="Full Name" class="w-full px-3 py-2 border rounded-xl"><input required name="email" placeholder="User ID or Gmail (e.g. teacher@gmail.com)" class="w-full px-3 py-2 border rounded-xl"><input name="password" type="password" placeholder="Password (optional if using Google Sign-In)" class="w-full px-3 py-2 border rounded-xl"><select name="role" class="w-full px-3 py-2 border rounded-xl">${allowedRoles.map(r => `<option value="${r.name}">${r.name}</option>`).join('')}</select><div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-xl">Cancel</button><button type="submit" class="px-4 py-2 bg-brand-600 text-white rounded-xl font-semibold">Create</button></div></form>`);
         }
         async function handleAddUser(e) {
             e.preventDefault(); const fd = new FormData(e.target);
             const selectedRole = fd.get('role');
+            if (state.currentRole !== 'Administrator' && state.directorCanAddStaff === false) {
+                showToast('Adding new staff accounts is disabled by the Administrator.', 'error');
+                return;
+            }
+            const maxLimit = Math.max(1, Number(state.maxUsers || 10));
+            if (state.currentRole !== 'Administrator' && (state.users || []).length >= maxLimit) {
+                showToast(`Staff user limit reached (${maxLimit}).`, 'error');
+                return;
+            }
             if (state.currentRole !== 'Administrator' && selectedRole === 'Administrator') {
                 showToast('Only an Administrator can create Administrator accounts.', 'error');
                 return;
@@ -3940,7 +4028,7 @@
                             <p class="text-[11px] text-slate-500">Paste values from <strong>Firebase Console → Project Settings → Your apps (Web)</strong>.</p>
                             <div class="flex flex-wrap gap-2">
                                 <button type="button" onclick="embedAndDownloadHTML()" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-semibold rounded-xl"><i class="fa-solid fa-file-arrow-down mr-1.5"></i>Embed & Download HTML</button>
-                                <button type="button" onclick="disconnectFirebase()" class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-semibold rounded-xl">Disconnect Firebase</button>
+                                <button type="button" onclick="openDisconnectAndDemoModal()" class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-semibold rounded-xl"><i class="fa-solid fa-flask mr-1.5"></i>Disconnect &amp; Load Demo Data</button>
                                 <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl"><i class="fa-solid fa-plug mr-1.5"></i>Connect Firebase</button>
                             </div>
                         </div>
@@ -3955,14 +4043,24 @@
                             <span class="font-semibold text-emerald-700">${state.sheetConfig.autoSync ? 'Enabled' : 'Paused'}</span>
                         </label>
                     </div>
-                    <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                </div>
+                <div id="db-table-viewer-section" class="mt-4"></div>
+            `;
+            renderDatabaseTableViewer(window._activeDbTableTab || getStudentLabel(true));
+        }
+
+        function renderSecurityAdmin(sub) {
+            if (!sub) return;
+            sub.innerHTML = `
+                <div class="space-y-4 text-xs">
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <p class="font-bold text-slate-900 flex items-center gap-1.5"><i class="fa-solid fa-clock-rotate-left text-indigo-600"></i> Session Timeout / Auto-Logout</p>
-                            <p class="text-[11px] text-slate-500">Automatically logs out inactive users after the selected time.</p>
+                            <p class="text-sm font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-clock-rotate-left text-indigo-600"></i> Session Timeout / Auto-Logout</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Automatically logs out inactive users after the selected time.</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                             <label class="inline-flex items-center gap-1.5 cursor-pointer mr-1">
-                                <input type="checkbox" ${state.autoLogoutEnabled !== false ? 'checked' : ''} onchange="state.autoLogoutEnabled=this.checked; saveState(); resetAutoLogoutTimer(); renderDatabaseAdmin(document.getElementById('admin-sub-content')); showToast(this.checked ? 'Auto-Logout enabled.' : 'Auto-Logout disabled.');" class="w-4 h-4 rounded border-slate-300 text-indigo-600">
+                                <input type="checkbox" ${state.autoLogoutEnabled !== false ? 'checked' : ''} onchange="state.autoLogoutEnabled=this.checked; saveState(); resetAutoLogoutTimer(); renderSecurityAdmin(document.getElementById('admin-sub-content')); showToast(this.checked ? 'Auto-Logout enabled.' : 'Auto-Logout disabled.');" class="w-4 h-4 rounded border-slate-300 text-indigo-600">
                                 <span class="font-semibold ${state.autoLogoutEnabled !== false ? 'text-indigo-700' : 'text-slate-500'}">${state.autoLogoutEnabled !== false ? 'Enabled' : 'Disabled'}</span>
                             </label>
                             <input id="admin-auto-logout-mins" type="number" min="1" max="480" value="${Math.max(1, Number(state.autoLogoutMinutes || 30))}" class="w-16 px-2.5 py-1.5 border border-slate-200 rounded-xl text-center font-semibold">
@@ -3970,10 +4068,33 @@
                             <button type="button" onclick="saveAutoLogoutMinutes()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl">Save</button>
                         </div>
                     </div>
+                    <div class="bg-white rounded-2xl border border-rose-200 p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-shield-halved text-rose-600"></i> License / Portal Active Switch (Kill Switch)</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Pause to immediately log out all non-Admin users (Director, Teacher, Accountant) and block logins.</p>
+                        </div>
+                        <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border ${state.portalActive !== false ? 'border-emerald-200 bg-emerald-50' : 'border-rose-200 bg-rose-50'} cursor-pointer">
+                            <input type="checkbox" ${state.portalActive !== false ? 'checked' : ''} onchange="state.portalActive=this.checked; saveState(); renderSecurityAdmin(document.getElementById('admin-sub-content')); showToast(this.checked ? 'Portal Active (LIVE).' : 'Portal PAUSED! Non-Admin users locked out.');" class="w-4 h-4 rounded border-slate-300 text-emerald-600">
+                            <span class="font-bold ${state.portalActive !== false ? 'text-emerald-700' : 'text-rose-700'}">${state.portalActive !== false ? 'Active (LIVE)' : 'Paused (LOCKED)'}</span>
+                        </label>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-amber-200 p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-user-lock text-amber-600"></i> Director Add-Staff Control &amp; User Limit</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Restrict whether Directors can create new staff accounts and cap maximum total users.</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer mr-1">
+                                <input type="checkbox" ${state.directorCanAddStaff !== false ? 'checked' : ''} onchange="state.directorCanAddStaff=this.checked; saveState(); showToast(this.checked ? 'Directors can add staff.' : 'Director Add-Staff locked.');" class="w-4 h-4 rounded border-slate-300 text-amber-600">
+                                <span class="font-semibold text-amber-700">Director Can Add Staff</span>
+                            </label>
+                            <input id="admin-max-users" type="number" min="1" max="500" value="${Math.max(1, Number(state.maxUsers || 10))}" class="w-16 px-2.5 py-1.5 border border-slate-200 rounded-xl text-center font-semibold">
+                            <span class="text-slate-500 font-medium">max users</span>
+                            <button type="button" onclick="state.maxUsers=Math.max(1,Number(document.getElementById('admin-max-users').value)||10); saveState(); showToast('Max user limit saved ('+state.maxUsers+').');" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-xl">Save</button>
+                        </div>
+                    </div>
                 </div>
-                <div id="db-table-viewer-section" class="mt-4"></div>
             `;
-            renderDatabaseTableViewer(window._activeDbTableTab || getStudentLabel(true));
         }
         function saveAutoLogoutMinutes() {
             const el = document.getElementById('admin-auto-logout-mins');
@@ -3984,11 +4105,17 @@
             showToast(`Auto-Logout timeout saved (${mins} min).`);
         }
         function embedAndDownloadHTML() {
-            const cfg = state.firebaseConfig || DEFAULT_DATA.firebaseConfig;
+            const currentCfg = state.firebaseConfig || {};
+            const cfg = (currentCfg.apiKey && currentCfg.projectId) ? currentCfg : LIVE_FIREBASE_CONFIG;
             const branding = state.branding || DEFAULT_DATA.branding;
             let html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
             const cfgJson = JSON.stringify(cfg, null, 16).replace(/\}$/, '            }');
             html = html.replace(/firebaseConfig:\s*\{[\s\S]*?\},/, `firebaseConfig: ${cfgJson},`);
+            // Ensure downloaded live HTML has zero demo data inside DEFAULT_DATA
+            html = html.replace(
+                /classes:\s*\[[\s\S]*?\],\s*batches:\s*\[[\s\S]*?\],\s*students:\s*\[[\s\S]*?\],\s*payments:\s*\[[\s\S]*?\],/,
+                'classes: [], batches: [], students: [], payments: [],'
+            );
             const slug = getCoachingCollectionSlug(branding.name || 'demoacademy');
             html = html.replace(/<title>.*?<\/title>/, `<title>${branding.name || 'Demoacademy'} - Portal</title>`);
             const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -3997,7 +4124,52 @@
             a.download = `${slug}_portal.html`;
             a.click();
             URL.revokeObjectURL(a.href);
-            showToast(`Embedded HTML downloaded (${slug}_portal.html)!`);
+            showToast(`Clean Live HTML downloaded (${slug}_portal.html)!`);
+        }
+        function openDisconnectAndDemoModal() {
+            openModal(`
+                <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="font-bold text-rose-700 flex items-center gap-2"><i class="fa-solid fa-flask"></i> Disconnect &amp; Load Demo Data</h3>
+                    <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <form onsubmit="confirmDisconnectAndDemo(event)" class="p-6 space-y-4 text-xs">
+                    <p class="text-slate-700">This will <strong>disconnect from live Firebase</strong> safely and load <strong>local demo data</strong> (1 Class, 1 Section, 2 Students) for testing. Your live database will NOT be touched.</p>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Administrator Password *</label>
+                        <input required name="password" type="password" placeholder="Enter your password to confirm" class="w-full px-3 py-2 border border-rose-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500">
+                    </div>
+                    <p id="disconnect-demo-error" class="hidden text-[11px] text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg"></p>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold">Confirm &amp; Load Demo Data</button>
+                    </div>
+                </form>
+            `);
+        }
+        async function confirmDisconnectAndDemo(e) {
+            e.preventDefault();
+            const err = document.getElementById('disconnect-demo-error');
+            if (err) err.classList.add('hidden');
+            const activeUser = state.users.find(u => u.id === state.loggedInUserId);
+            const ok = activeUser ? await verifyPassword(new FormData(e.target).get('password'), activeUser.password || '') : false;
+            if (!activeUser || !ok) {
+                if (err) { err.textContent = 'Incorrect password.'; err.classList.remove('hidden'); }
+                return;
+            }
+            disconnectFirebase();
+            const today = formatDateOnly(new Date());
+            const due = getEndOfMonthDate(today);
+            state.classes = [{ id: 'CLS-11', name: 'Demo Class 10', tuitionFee: 1000, registrationFee: 500, defaultDiscount: 0, status: 'Active' }];
+            state.batches = [{ id: 'BAT-11', name: 'Demo Section A', className: 'Demo Class 10', schedule: 'Mon–Fri 8:00 AM', capacity: 30, status: 'Active' }];
+            state.students = [
+                { id: '1', rollNo: '101', name: 'Demo Student 1', fatherName: 'Parent Name', phone: '9876543210', email: '', address: 'Demo Address', className: 'Demo Class 10', batchName: 'Demo Section A', status: 'Active', totalFee: 1500, paidFee: 0, joinedDate: today, nextDueDate: due },
+                { id: '2', rollNo: '102', name: 'Demo Student 2', fatherName: 'Parent Name', phone: '9876543211', email: '', address: 'Demo Address', className: 'Demo Class 10', batchName: 'Demo Section A', status: 'Active', totalFee: 1500, paidFee: 1000, joinedDate: today, nextDueDate: due }
+            ];
+            state.payments = [];
+            saveState(true);
+            closeModal();
+            renderAll();
+            showToast('Disconnected from Firebase & Demo Data loaded locally!');
         }
         function disconnectFirebase() {
             if (fbUnsubscribe) { try { fbUnsubscribe(); } catch {} fbUnsubscribe = null; }
@@ -4116,6 +4288,11 @@
                 if (state.isAuthenticated) renderAll();
                 if (!isSilent) showToast('Pulled latest data from Sub-Collections!');
             } catch (err) {
+                if (err && err.code === 'permission-denied') {
+                    updateSyncIndicator('local', 'Sign In Required');
+                    if (!isSilent) showToast('Please sign in with Google to sync with Firebase.', 'error');
+                    return;
+                }
                 console.error('Pull error:', err);
                 if (!isSilent) showToast('Pull failed.', 'error');
             }
@@ -4128,7 +4305,8 @@
             recalculateAllStudentsDueDates();
             syncMonthlyBilledFees(false);
             await ensurePasswordsHashed(false);
-            if (isFirebaseConnected()) initFirebaseListener();
+            // Only attach Firestore real-time listeners when authenticated (required by Option 1 rules: request.auth != null)
+            if (isFirebaseConnected() && state.isAuthenticated) initFirebaseListener();
         };
     </script>
 </body>
