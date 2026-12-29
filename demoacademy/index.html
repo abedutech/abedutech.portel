@@ -2552,14 +2552,17 @@
             const cleanJoinStr = s ? getEffectiveStartDate(s.joinedDate) : '';
             const joinStartMs = cleanJoinStr ? new Date(cleanJoinStr.slice(0, 7) + '-01T00:00:00').getTime() : NaN;
             const isBeforeJoinBlocked = !isNaN(joinStartMs) && !isNaN(selectedStartMs) && selectedStartMs < joinStartMs;
-            const isBlocked = conflicts.length > 0 || unpaidEarlierMonths.length > 0 || isFutureMonthBlocked || isBeforeJoinBlocked;
+            const isMonthAlreadyPaid = s && full > 0 && remaining === 0;
+            const isBlocked = conflicts.length > 0 || isMonthAlreadyPaid || unpaidEarlierMonths.length > 0 || isFutureMonthBlocked || isBeforeJoinBlocked;
             const warn = document.getElementById('collect-fee-warning'), btn = document.getElementById('collect-fee-submit-btn'), sum = document.getElementById('collect-fee-summary');
             if (warn) {
                 warn.classList.toggle('hidden', !isBlocked);
                 if (isBeforeJoinBlocked) {
                     warn.innerHTML = `<i class="fa-solid fa-ban mr-1"></i>Cannot collect fee for <strong>${startMonth}</strong> — it is before the student's enrollment date (<strong>${cleanJoinStr}</strong>).`;
                 } else if (conflicts.length) {
-                    warn.innerHTML = `Fee already paid for: <strong>${conflicts.map(c => `${c.month} (${c.receiptId})`).join(', ')}</strong>.`;
+                    warn.innerHTML = `<i class="fa-solid fa-ban mr-1"></i>Fee already paid for: <strong>${conflicts.map(c => `${c.month} (${c.receiptId})`).join(', ')}</strong>. Please select the next unpaid month for Advance Payment.`;
+                } else if (isMonthAlreadyPaid) {
+                    warn.innerHTML = `<i class="fa-solid fa-ban mr-1"></i>Fee already fully settled for <strong>${startMonth}</strong> (via payment or advance credit). Please select the next unpaid month.`;
                 } else if (unpaidEarlierMonths.length) {
                     warn.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i>Please clear earlier unpaid month(s) first: <strong>${unpaidEarlierMonths.join(', ')}</strong>.`;
                 } else if (isFutureMonthBlocked) {
@@ -2596,6 +2599,20 @@
             e.preventDefault(); const fd = new FormData(e.target); const s = state.students.find(x => x.id === fd.get('studentId'));
             const startMonth = fd.get('month') || getCurrentMonthLabel(), monthsCount = Math.max(1, Number(fd.get('monthsCount') || 1)), amount = Number(fd.get('amount'));
             if (!s || amount <= 0 || findDuplicatePaidMonths(s.id, startMonth, monthsCount).length > 0) return;
+            const coveredDupCheck = getCoveredMonthsArray(startMonth, monthsCount);
+            const studentTxnsDup = state.payments.filter(p => p.studentId === s.id);
+            let periodFullDup = 0, periodDirectPaidDup = 0;
+            coveredDupCheck.forEach(m => {
+                periodFullDup += getStudentFeeForMonth(s, m);
+                studentTxnsDup.filter(p => getPaymentCoveredMonths(p).includes(m)).forEach(p => {
+                    periodDirectPaidDup += Number(p.amount || 0) / Math.max(1, getPaymentCoveredMonths(p).length);
+                });
+            });
+            const periodCarryDup = getCarryForwardCreditBeforeMonth(s, startMonth);
+            if (periodFullDup > 0 && (Math.round(periodDirectPaidDup) + periodCarryDup) >= periodFullDup) {
+                showToast(`Fee already fully paid for ${startMonth}. Please select the next unpaid month.`, 'error');
+                return;
+            }
             const startDateMs = new Date('1 ' + startMonth).getTime();
             const cleanJoinCheck = getEffectiveStartDate(s.joinedDate);
             const joinStartCheckMs = cleanJoinCheck ? new Date(cleanJoinCheck.slice(0, 7) + '-01T00:00:00').getTime() : NaN;
