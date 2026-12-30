@@ -3,6 +3,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Demoacademy - Portal</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#4f46e5"> 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -4841,5 +4843,9 @@
             if (isFirebaseConnected() && state.isAuthenticated) initFirebaseListener();
         };
     </script>
-
+<script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js');
+    }
+    </script>
 </body></html>
