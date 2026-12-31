@@ -389,7 +389,7 @@
           "collectionPath": "demoacademy/main"
             },
             classes: [], batches: [], students: [], payments: [], revertedPaymentIds: [],
-            users: [{ id: 'USR-01', name: 'Admin User', email: 'admin', password: 'admin@123', role: 'Administrator', status: 'Active' }],
+            users: [{ id: 'USR-01', name: 'Admin User', email: 'admin', password: '', role: 'Administrator', status: 'Active' }],
             roles: [
                 { name: 'Administrator', isSystem: true, permissions: { canViewFees: true, canEditStudents: true, canCollectFees: true, canManageSettings: true, canAccessAdmin: true } },
                 { name: 'Director', isSystem: true, permissions: { canViewFees: true, canEditStudents: true, canCollectFees: true, canManageSettings: true, canAccessAdmin: false } },
@@ -1778,7 +1778,7 @@
             if (googleBtn) googleBtn.style.display = isLive ? 'flex' : 'none';
             if (subtitleEl) {
                 subtitleEl.textContent = (isLive && !isPopupSupported)
-                    ? 'Preview Mode: Google Sign-In requires http/https. Use User ID (admin) and password (admin@123) to sign in here.'
+                    ? 'Preview Mode: Please sign in using your registered User ID and password.'
                     : (isLive
                         ? 'Sign in securely with your registered Google account.'
                         : 'Demo / Local Mode: Enter your User ID and password.');
