@@ -1,345 +1,1245 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="scroll-smooth">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AbeduTech — Educational Institute Management Portal</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <style>
-        body { font-family: 'Inter', sans-serif; scroll-behavior: smooth; }
-        .hero-bg {
-            background: linear-gradient(135deg, #1e1b4b 0%, #312e81 45%, #4f46e5 100%);
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AB EduTech — All-in-One Management Platform</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    /* Soft pastel gradient mesh background matching dashboard screenshot */
+    .pastel-mesh-bg {
+      background-color: #f8fafc;
+      background-image:
+        radial-gradient(at 0% 0%, #f3e8ff 0px, transparent 48%),
+        radial-gradient(at 100% 0%, #e0f2fe 0px, transparent 48%),
+        radial-gradient(at 85% 85%, #d1fae5 0px, transparent 48%),
+        radial-gradient(at 12% 88%, #ffedd5 0px, transparent 45%);
+      background-attachment: fixed;
+    }
+    /* Deep Dark Purple brand & footer gradient */
+    .dark-purple-bg {
+      background: linear-gradient(135deg, #230942 0%, #18062f 55%, #0d031c 100%);
+    }
+    /* Glowing purple-to-indigo primary CTA gradient */
+    .btn-purple-indigo {
+      background: linear-gradient(90deg, #9333ea 0%, #6366f1 100%);
+      box-shadow: 0 8px 20px -6px rgba(147, 51, 234, 0.5);
+    }
+    .btn-purple-indigo:hover {
+      opacity: 0.94;
+      box-shadow: 0 10px 24px -6px rgba(147, 51, 234, 0.65);
+    }
+    /* Crisp emerald/teal secondary action gradient */
+    .btn-emerald-teal {
+      background: linear-gradient(90deg, #0d9488 0%, #10b981 100%);
+      box-shadow: 0 8px 20px -6px rgba(13, 148, 136, 0.45);
+    }
+    .btn-emerald-teal:hover {
+      opacity: 0.94;
+    }
+    /* 5 Signature Vibrant Gradient Solution Cards */
+    .card-coaching {
+      background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+    }
+    .card-school {
+      background: linear-gradient(135deg, #9333ea 0%, #ec4899 100%);
+    }
+    .card-gym {
+      background: linear-gradient(135deg, #0d9488 0%, #10b981 100%);
+    }
+    .card-library {
+      background: linear-gradient(135deg, #ea580c 0%, #f59e0b 100%);
+    }
+    .card-hostel {
+      background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%);
+    }
+    /* Dropdown hover/focus smooth transition */
+    .solutions-dropdown:hover .dropdown-menu,
+    .solutions-dropdown:focus-within .dropdown-menu {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+  </style>
 </head>
-<body class="bg-slate-50 text-slate-800 antialiased">
+<body class="pastel-mesh-bg text-slate-900 antialiased overflow-x-hidden flex flex-col min-h-screen">
 
-    <!-- Navbar -->
-    <header class="bg-white/90 backdrop-blur-md border-b border-slate-200 sticky top-0 z-30">
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-fuchsia-600 text-white flex items-center justify-center shadow-sm">
-                    <i class="fa-solid fa-graduation-cap text-sm"></i>
-                </div>
-                <span class="text-lg font-extrabold text-slate-900 tracking-tight">AbeduTech</span>
-            </div>
-            <nav class="hidden sm:flex items-center gap-6 text-xs font-semibold text-slate-600">
-                <a href="#features" class="hover:text-indigo-600 transition">Features</a>
-                <a href="#preview" class="hover:text-indigo-600 transition">Preview</a>
-                <a href="#how-it-works" class="hover:text-indigo-600 transition">How It Works</a>
-                <a href="#contact" class="hover:text-indigo-600 transition">Get in Touch</a>
-            </nav>
-            <a href="#contact" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">
-                Request Demo
-            </a>
+  <!-- =========================================================
+       1. STICKY TOP NAVBAR (Classic Marketing Layout)
+  ========================================================== -->
+  <header class="sticky top-0 z-40 bg-white/85 backdrop-blur-md border-b border-purple-100/80 shadow-sm shadow-purple-950/5">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-18 flex items-center justify-between">
+      
+      <!-- Brand Logo -->
+      <button onclick="navigateTo('home')" class="flex items-center gap-2.5 group focus:outline-none text-left">
+        <div class="w-10 h-10 rounded-xl btn-purple-indigo flex items-center justify-center group-hover:scale-105 transition-transform">
+          <i data-lucide="layers" class="w-5 h-5 text-white"></i>
         </div>
-    </header>
-
-    <!-- Hero Section -->
-    <section class="hero-bg text-white py-20 sm:py-28 px-4 sm:px-6">
-        <div class="max-w-4xl mx-auto text-center space-y-6">
-            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-indigo-100 text-xs font-semibold">
-                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                All-in-One Cloud Management Portal
-            </div>
-            <h1 class="text-3xl sm:text-5xl font-extrabold leading-tight tracking-tight">
-                Manage Your Educational Institute <span class="text-amber-300">Smarter &amp; Faster</span>
-            </h1>
-            <p class="text-sm sm:text-base text-indigo-100 max-w-2xl mx-auto leading-relaxed">
-                Complete digital management for educational institutes — student records, batches, monthly fee tracking, instant printable receipts, WhatsApp reminders, and real-time multi-device sync.
-            </p>
-            <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
-                <a href="#contact" class="px-6 py-3 bg-white text-indigo-700 hover:bg-indigo-50 text-sm font-bold rounded-xl shadow-lg transition">
-                    <i class="fa-solid fa-paper-plane mr-2"></i>Get Your Own Portal
-                </a>
-                <a href="https://wa.me/919811923543?text=Hi%2C%20I%20want%20to%20know%20more%20about%20the%20Educational%20Institute%20Management%20Portal." target="_blank" class="px-6 py-3 bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold rounded-xl shadow-lg transition">
-                    <i class="fa-brands fa-whatsapp mr-2"></i>WhatsApp (98119 23543)
-                </a>
-                <a href="https://wa.me/917004548092?text=Hi%2C%20I%20want%20to%20know%20more%20about%20the%20Educational%20Institute%20Management%20Portal." target="_blank" class="px-6 py-3 bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold rounded-xl shadow-lg transition">
-                    <i class="fa-brands fa-whatsapp mr-2"></i>WhatsApp (70045 48092)
-                </a>
-            </div>
+        <div>
+          <span class="block text-lg font-extrabold tracking-tight text-[#230942] leading-none">AB EduTech</span>
+          <span class="block text-[11px] font-semibold text-purple-600 mt-0.5">abedutech.co.in</span>
         </div>
-    </section>
+      </button>
 
-    <!-- Features Section -->
-    <section id="features" class="py-16 sm:py-20 px-4 sm:px-6 max-w-6xl mx-auto">
-        <div class="text-center max-w-2xl mx-auto mb-12">
-            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Everything Your Institute Needs</h2>
-            <p class="text-sm text-slate-500 mt-2">Built specifically for Indian schools, coaching classes, tuition centers, and academies.</p>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-                <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
-                    <i class="fa-solid fa-user-graduate text-lg"></i>
-                </div>
-                <h3 class="font-bold text-slate-900 mb-1.5">Student &amp; Batch Management</h3>
-                <p class="text-xs text-slate-500 leading-relaxed">Enroll students, track Father's name &amp; contact details, bulk import from Excel, and promote classes with one click.</p>
-            </div>
-            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-                <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
-                    <i class="fa-solid fa-indian-rupee-sign text-lg"></i>
-                </div>
-                <h3 class="font-bold text-slate-900 mb-1.5">Smart Fee Tracking &amp; Invoices</h3>
-                <p class="text-xs text-slate-500 leading-relaxed">Track Paid, Partial Paid, Due &amp; Overdue statuses. Generate printable PDF fee receipts with your institute logo and watermark.</p>
-            </div>
-            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-                <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4">
-                    <i class="fa-brands fa-whatsapp text-lg"></i>
-                </div>
-                <h3 class="font-bold text-slate-900 mb-1.5">One-Click WhatsApp Reminders</h3>
-                <p class="text-xs text-slate-500 leading-relaxed">Send polite fee reminders directly to parents' WhatsApp with custom cooldown rules per class or batch.</p>
-            </div>
-            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-                <div class="w-11 h-11 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center mb-4">
-                    <i class="fa-solid fa-cloud text-lg"></i>
-                </div>
-                <h3 class="font-bold text-slate-900 mb-1.5">Real-Time Multi-Device Sync</h3>
-                <p class="text-xs text-slate-500 leading-relaxed">Powered by secure, high-speed cloud infrastructure so every update syncs instantaneously across all your connected devices.</p>
-            </div>
-            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-                <div class="w-11 h-11 rounded-xl bg-fuchsia-50 text-fuchsia-600 flex items-center justify-center mb-4">
-                    <i class="fa-solid fa-shield-halved text-lg"></i>
-                </div>
-                <h3 class="font-bold text-slate-900 mb-1.5">Role-Based Staff Access</h3>
-                <p class="text-xs text-slate-500 leading-relaxed">Separate logins and permissions for Account Management, Principal / Director, and Teachers with SHA-256 password security &amp; Google Sign-In.</p>
-            </div>
-            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-                <div class="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mb-4">
-                    <i class="fa-solid fa-file-excel text-lg"></i>
-                </div>
-                <h3 class="font-bold text-slate-900 mb-1.5">Custom Reports &amp; Excel Backup</h3>
-                <p class="text-xs text-slate-500 leading-relaxed">Filter fees by month or custom date range and export clean Excel (.xlsx) reports and full database backups anytime.</p>
-            </div>
-        </div>
-    </section>
+      <!-- Desktop Navigation Links -->
+      <nav class="hidden md:flex items-center gap-7" aria-label="Main Navigation">
+        <button onclick="navigateTo('home')" class="nav-link text-sm font-semibold text-[#230942] hover:text-purple-600 transition-colors">
+          Home
+        </button>
 
-    <!-- Portal Screenshots Slideshow Section -->
-    <section id="preview" class="py-16 px-4 sm:px-6 max-w-5xl mx-auto">
-        <div class="text-center max-w-2xl mx-auto mb-10">
-            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Take a Look Inside the Portal</h2>
-            <p class="text-sm text-slate-500 mt-2">Real-time dashboard, student management, fee collection, and instant printable receipts.</p>
-        </div>
-
-        <div id="portal-slider" class="relative bg-white rounded-3xl border border-slate-200 shadow-lg overflow-hidden">
-            <!-- Slides Wrapper -->
-            <div class="relative aspect-[16/9] bg-slate-900 overflow-hidden">
-                <!-- Slide 1: Login Page -->
-                <div class="slider-item absolute inset-0 transition-opacity duration-500 opacity-100">
-                    <img src="https://drive.google.com/thumbnail?id=1F3n3kEjzSoiXPO5acw048tZ9LsgkipPG&sz=w1600" alt="Portal Login Page" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/1280x720/1e1b4b/e0e7ff?text=1.+Login+Page+Screenshot'">
-                    <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent p-5 sm:p-6">
-                        <span class="px-2.5 py-0.5 rounded-full bg-indigo-500/90 text-white text-[10px] font-bold uppercase tracking-wider">Login Screen</span>
-                        <h3 class="text-white font-bold text-sm sm:text-base mt-1.5">Branded Secure Login with Google Sign-In</h3>
-                    </div>
-                </div>
-                <!-- Slide 2: Dashboard -->
-                <div class="slider-item absolute inset-0 transition-opacity duration-500 opacity-0 pointer-events-none">
-                    <img src="https://drive.google.com/thumbnail?id=19huvWo9zAyk8lq52c1zk17XjyJKPZEFv&sz=w1600" alt="Portal Dashboard" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/1280x720/312e81/e0e7ff?text=2.+Dashboard+Screenshot'">
-                    <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent p-5 sm:p-6">
-                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/90 text-white text-[10px] font-bold uppercase tracking-wider">Dashboard</span>
-                        <h3 class="text-white font-bold text-sm sm:text-base mt-1.5">Live Fee Overview, Smart Filters &amp; Instant Search</h3>
-                    </div>
-                </div>
-                <!-- Slide 3: Students -->
-                <div class="slider-item absolute inset-0 transition-opacity duration-500 opacity-0 pointer-events-none">
-                    <img src="https://drive.google.com/thumbnail?id=1kO78wNzBY7pzgZbHgHWCMLy3I7sYGxVM&sz=w1600" alt="Student Management" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/1280x720/4f46e5/ffffff?text=3.+Students+Screenshot'">
-                    <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent p-5 sm:p-6">
-                        <span class="px-2.5 py-0.5 rounded-full bg-fuchsia-500/90 text-white text-[10px] font-bold uppercase tracking-wider">Students</span>
-                        <h3 class="text-white font-bold text-sm sm:text-base mt-1.5">Complete Student Profiles &amp; Month-Wise Fee Breakdown</h3>
-                    </div>
-                </div>
-                <!-- Slide 4: Fees & Receipts -->
-                <div class="slider-item absolute inset-0 transition-opacity duration-500 opacity-0 pointer-events-none">
-                    <img src="https://drive.google.com/thumbnail?id=17x4WJjaDRYkGvKXoqf_eZvMGCcYi043r&sz=w1600" alt="Fees and Receipts" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/1280x720/0f766e/ccfbf1?text=4.+Fees+%26+Receipts'">
-                    <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent p-5 sm:p-6">
-                        <span class="px-2.5 py-0.5 rounded-full bg-amber-500/90 text-white text-[10px] font-bold uppercase tracking-wider">Fees &amp; Receipts</span>
-                        <h3 class="text-white font-bold text-sm sm:text-base mt-1.5">Collect Fees with UTR Tracking &amp; Printable Invoices</h3>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Prev / Next Buttons -->
-            <button type="button" onclick="moveSlide(-1)" aria-label="Previous slide" class="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md flex items-center justify-center transition">
-                <i class="fa-solid fa-chevron-left text-xs"></i>
+        <!-- Solutions Interactive Dropdown -->
+        <div class="relative solutions-dropdown">
+          <button type="button" onclick="toggleDesktopDropdown(event)" class="inline-flex items-center gap-1 text-sm font-semibold text-[#230942] hover:text-purple-600 transition-colors py-2 focus:outline-none">
+            <span>Solutions</span>
+            <i data-lucide="chevron-down" class="w-4 h-4"></i>
+          </button>
+          <div id="desktop-solutions-menu" class="dropdown-menu opacity-0 invisible translate-y-2 transition-all duration-200 absolute left-0 mt-1 w-64 bg-white rounded-2xl border border-purple-100 shadow-xl shadow-purple-900/10 p-2 z-50">
+            <button onclick="navigateTo('coaching')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-blue-50 text-left transition-colors">
+              <span class="w-8 h-8 rounded-lg card-coaching text-white flex items-center justify-center shrink-0"><i data-lucide="graduation-cap" class="w-4 h-4"></i></span>
+              <div><div class="text-sm font-bold text-slate-900">Coaching</div><div class="text-[11px] text-slate-500">Batches, fees &amp; receipts</div></div>
             </button>
-            <button type="button" onclick="moveSlide(1)" aria-label="Next slide" class="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md flex items-center justify-center transition">
-                <i class="fa-solid fa-chevron-right text-xs"></i>
+            <button onclick="navigateTo('school')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-purple-50 text-left transition-colors">
+              <span class="w-8 h-8 rounded-lg card-school text-white flex items-center justify-center shrink-0"><i data-lucide="school" class="w-4 h-4"></i></span>
+              <div><div class="text-sm font-bold text-slate-900">School</div><div class="text-[11px] text-slate-500">Fee billing &amp; receipts</div></div>
             </button>
-
-            <!-- Dots -->
-            <div class="flex items-center justify-center gap-2 py-3.5 bg-white border-t border-slate-100">
-                <button type="button" onclick="goToSlide(0)" class="slider-dot w-6 h-2 rounded-full bg-indigo-600 transition-all"></button>
-                <button type="button" onclick="goToSlide(1)" class="slider-dot w-2 h-2 rounded-full bg-slate-300 transition-all"></button>
-                <button type="button" onclick="goToSlide(2)" class="slider-dot w-2 h-2 rounded-full bg-slate-300 transition-all"></button>
-                <button type="button" onclick="goToSlide(3)" class="slider-dot w-2 h-2 rounded-full bg-slate-300 transition-all"></button>
-            </div>
+            <button onclick="navigateTo('gym')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-emerald-50 text-left transition-colors">
+              <span class="w-8 h-8 rounded-lg card-gym text-white flex items-center justify-center shrink-0"><i data-lucide="dumbbell" class="w-4 h-4"></i></span>
+              <div><div class="text-sm font-bold text-slate-900">Gym</div><div class="text-[11px] text-slate-500">Memberships &amp; dues</div></div>
+            </button>
+            <button onclick="navigateTo('library')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-orange-50 text-left transition-colors">
+              <span class="w-8 h-8 rounded-lg card-library text-white flex items-center justify-center shrink-0"><i data-lucide="book-open" class="w-4 h-4"></i></span>
+              <div><div class="text-sm font-bold text-slate-900">Library</div><div class="text-[11px] text-slate-500">Shift-wise seat maps</div></div>
+            </button>
+            <button onclick="navigateTo('hostel')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-indigo-50 text-left transition-colors">
+              <span class="w-8 h-8 rounded-lg card-hostel text-white flex items-center justify-center shrink-0"><i data-lucide="bed-double" class="w-4 h-4"></i></span>
+              <div><div class="text-sm font-bold text-slate-900">Hostel</div><div class="text-[11px] text-slate-500">Room &amp; bed occupancy</div></div>
+            </button>
+          </div>
         </div>
-    </section>
 
-    <!-- How It Works Section -->
-    <section id="how-it-works" class="bg-white border-y border-slate-200 py-16 px-4 sm:px-6">
-        <div class="max-w-5xl mx-auto">
-            <div class="text-center mb-12">
-                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Get Started in 3 Simple Steps</h2>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
-                <div class="p-5">
-                    <div class="w-10 h-10 rounded-full bg-indigo-600 text-white font-extrabold flex items-center justify-center mx-auto mb-3">1</div>
-                    <h3 class="font-bold text-slate-900 mb-1">Share Your Institute Name</h3>
-                    <p class="text-xs text-slate-500">Send us your educational institute's name, logo, and tagline via the form below or WhatsApp.</p>
-                </div>
-                <div class="p-5">
-                    <div class="w-10 h-10 rounded-full bg-indigo-600 text-white font-extrabold flex items-center justify-center mx-auto mb-3">2</div>
-                    <h3 class="font-bold text-slate-900 mb-1">We Set Up Your Custom Link</h3>
-                    <p class="text-xs text-slate-500">Get your private portal URL like <code>abedutech.co.in/yourinstitute</code> with isolated data.</p>
-                </div>
-                <div class="p-5">
-                    <div class="w-10 h-10 rounded-full bg-indigo-600 text-white font-extrabold flex items-center justify-center mx-auto mb-3">3</div>
-                    <h3 class="font-bold text-slate-900 mb-1">Start Managing Effortlessly</h3>
-                    <p class="text-xs text-slate-500">Add your classes, import students from Excel, and start collecting fees right away.</p>
-                </div>
-            </div>
+        <button onclick="scrollToSection('features-section')" class="nav-link text-sm font-semibold text-[#230942] hover:text-purple-600 transition-colors">
+          Features
+        </button>
+      </nav>
+
+      <!-- Desktop Primary CTA + Mobile Hamburger -->
+      <div class="flex items-center gap-3">
+        <button onclick="openDemoModal('')" class="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-full btn-purple-indigo text-white text-sm font-bold transition-all">
+          <i data-lucide="calendar-check" class="w-4 h-4"></i>
+          <span>Book Free Demo</span>
+        </button>
+
+        <button onclick="toggleMobileMenu()" class="md:hidden p-2 rounded-xl text-[#230942] hover:bg-purple-50 transition-colors" aria-label="Toggle mobile menu">
+          <i id="mobile-menu-icon" data-lucide="menu" class="w-6 h-6"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Responsive Mobile Menu Drawer -->
+    <div id="mobile-menu" class="hidden md:hidden bg-white border-t border-purple-100 px-4 py-4 space-y-2 shadow-lg">
+      <button onclick="navigateTo('home')" class="w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold text-[#230942] hover:bg-purple-50">Home</button>
+      <div class="px-3 pt-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-purple-600">Solutions</div>
+      <div class="grid grid-cols-2 gap-2 px-1">
+        <button onclick="navigateTo('coaching')" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold"><i data-lucide="graduation-cap" class="w-4 h-4"></i>Coaching</button>
+        <button onclick="navigateTo('school')" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-purple-50 text-purple-700 text-xs font-bold"><i data-lucide="school" class="w-4 h-4"></i>School</button>
+        <button onclick="navigateTo('gym')" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold"><i data-lucide="dumbbell" class="w-4 h-4"></i>Gym</button>
+        <button onclick="navigateTo('library')" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-orange-50 text-orange-700 text-xs font-bold"><i data-lucide="book-open" class="w-4 h-4"></i>Library</button>
+        <button onclick="navigateTo('hostel')" class="col-span-2 flex items-center gap-2 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold"><i data-lucide="bed-double" class="w-4 h-4"></i>Hostel / PG</button>
+      </div>
+      <button onclick="scrollToSection('features-section')" class="w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold text-[#230942] hover:bg-purple-50">Features</button>
+      <button onclick="openDemoModal('')" class="w-full mt-2 py-3 rounded-xl btn-purple-indigo text-white text-sm font-bold flex items-center justify-center gap-2">
+        <i data-lucide="calendar-check" class="w-4 h-4"></i>
+        <span>Book Free Demo</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       2. MAIN CONTENT CONTAINER
+  ========================================================== -->
+  <main class="flex-1">
+
+    <!-- ===================== HOME VIEW ===================== -->
+    <div id="view-home" class="space-y-16 sm:space-y-24 pb-16 sm:pb-24">
+
+      <!-- HERO SECTION -->
+      <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 sm:pt-20">
+        <div class="text-center max-w-4xl mx-auto">
+          <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#230942] text-white text-xs font-bold shadow-md shadow-purple-900/20 mb-6">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>All-in-One Multi-Client SaaS Platform</span>
+          </div>
+
+          <h1 class="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-[#230942] leading-tight">
+            Smart Fee, Billing &amp; Occupancy Management
+            <span class="text-transparent bg-clip-text bg-gradient-to-r from-[#9333ea] via-[#6366f1] to-[#0d9488]">
+              for Your Institute
+            </span>
+          </h1>
+
+          <p class="mt-6 text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
+            Manage monthly fees, pending balances, receipts, and seat/bed occupancy for <strong>Coaching, School, Gym, Library &amp; Hostel</strong> — all from one simple dashboard.
+          </p>
+
+          <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
+            <button onclick="openDemoModal('')" class="btn-purple-indigo inline-flex items-center gap-2 px-7 py-3.5 rounded-full text-white text-sm sm:text-base font-bold transition-all">
+              <i data-lucide="calendar-check" class="w-5 h-5"></i>
+              <span>Book Free Demo</span>
+            </button>
+            <button onclick="scrollToSection('solutions-section')" class="btn-emerald-teal inline-flex items-center gap-2 px-7 py-3.5 rounded-full text-white text-sm sm:text-base font-bold transition-all">
+              <i data-lucide="layout-grid" class="w-5 h-5"></i>
+              <span>Explore Solutions</span>
+            </button>
+          </div>
         </div>
-    </section>
+      </section>
 
-    <!-- Contact / Get in Touch Section -->
-    <section id="contact" class="py-16 sm:py-20 px-4 sm:px-6 max-w-5xl mx-auto">
-        <div class="grid grid-cols-1 lg:grid-cols-5 gap-8 bg-white p-6 sm:p-10 rounded-3xl border border-slate-200 shadow-sm">
-            <!-- Left Info -->
-            <div class="lg:col-span-2 space-y-6">
-                <div>
-                    <h2 class="text-2xl font-extrabold text-slate-900">Get in Touch</h2>
-                    <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                        Interested in getting this portal for your educational institute? Reach out directly or send us your query.
-                    </p>
+      <!-- 5 SOLUTIONS GRID CARDS (Signature Vibrant Gradients) -->
+      <section id="solutions-section" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center max-w-2xl mx-auto mb-10 sm:mb-12">
+          <span class="text-xs font-extrabold uppercase tracking-widest text-purple-600">5 Dedicated Modules</span>
+          <h2 class="text-2xl sm:text-4xl font-extrabold text-[#230942] mt-2">Tailored Solutions for Every Institute</h2>
+          <p class="mt-3 text-sm sm:text-base text-slate-600">Choose a module below to explore its dedicated features and interactive preview.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          
+          <!-- 1. Coaching Management (Blue-to-Indigo) -->
+          <div class="card-coaching rounded-3xl p-7 text-white shadow-xl shadow-blue-900/15 hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-5">
+                <div class="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                  <i data-lucide="graduation-cap" class="w-6 h-6 text-white"></i>
                 </div>
-                <div class="space-y-4 text-xs">
-                    <div class="flex items-start gap-3">
-                        <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                            <i class="fa-solid fa-phone"></i>
-                        </div>
-                        <div>
-                            <p class="text-slate-400 font-semibold">Mobile / WhatsApp</p>
-                            <div class="flex flex-col gap-1 mt-0.5">
-                                <div class="flex items-center gap-2">
-                                    <a href="tel:+919811923543" class="text-sm font-bold text-slate-900 hover:text-indigo-600">+91 98119 23543</a>
-                                    <a href="https://wa.me/919811923543?text=Hi%2C%20I%20want%20to%20know%20more%20about%20the%20Educational%20Institute%20Management%20Portal." target="_blank" title="Chat on WhatsApp" class="text-emerald-600 hover:text-emerald-700 text-sm"><i class="fa-brands fa-whatsapp"></i></a>
-                                </div>
-                                <div class="flex items-center gap-2">
-                                    <a href="tel:+917004548092" class="text-sm font-bold text-slate-900 hover:text-indigo-600">+91 70045 48092</a>
-                                    <a href="https://wa.me/917004548092?text=Hi%2C%20I%20want%20to%20know%20more%20about%20the%20Educational%20Institute%20Management%20Portal." target="_blank" title="Chat on WhatsApp" class="text-emerald-600 hover:text-emerald-700 text-sm"><i class="fa-brands fa-whatsapp"></i></a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="flex items-start gap-3">
-                        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                            <i class="fa-solid fa-envelope"></i>
-                        </div>
-                        <div>
-                            <p class="text-slate-400 font-semibold">Email Address</p>
-                            <!-- अपना ईमेल आईडी यहाँ बदलें -->
-                            <a href="mailto:info.abedutech@gmail.com" class="text-sm font-bold text-slate-900 hover:text-indigo-600 break-all">info.abedutech@gmail.com</a>
-                        </div>
-                    </div>
-                </div>
+              </div>
+              <h3 class="text-2xl font-extrabold">Coaching Management</h3>
+              <p class="text-blue-100 text-sm mt-2 leading-relaxed">Built for tuition centers and coaching institutes managing multiple batches and students.</p>
+              <ul class="mt-5 space-y-2.5 text-sm text-blue-50">
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-blue-200"></i>Batch &amp; student roster tracking</li>
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-blue-200"></i>Manual fee records &amp; receipts</li>
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-blue-200"></i>Excel reports &amp; due summaries</li>
+              </ul>
             </div>
+            <button onclick="navigateTo('coaching')" class="mt-7 w-full py-3 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors">
+              <span>Explore Module</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
 
-            <!-- Right Contact Form (Powered by FormSubmit - Zero Backend Needed!) -->
-            <form action="https://formsubmit.co/info.abedutech@gmail.com" method="POST" class="lg:col-span-3 space-y-4 text-xs">
-                <!-- FormSubmit Settings -->
-                <input type="hidden" name="_subject" value="New Inquiry from AbeduTech Portal Website!">
-                <input type="hidden" name="_captcha" value="false">
-                <input type="hidden" name="_template" value="table">
+          <!-- 2. School Management (Purple-to-Pink) -->
+          <div class="card-school rounded-3xl p-7 text-white shadow-xl shadow-purple-900/15 hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-5">
+                <div class="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                  <i data-lucide="school" class="w-6 h-6 text-white"></i>
+                </div>
+              </div>
+              <h3 class="text-2xl font-extrabold">School Fee Management</h3>
+              <p class="text-pink-100 text-sm mt-2 leading-relaxed">Dedicated fee management portal for schools to track monthly billing, balances, and receipts.</p>
+              <ul class="mt-5 space-y-2.5 text-sm text-pink-50">
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-pink-200"></i>Monthly fee billing &amp; tracking</li>
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-pink-200"></i>Paid fees &amp; pending balances</li>
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-pink-200"></i>Class &amp; section-wise filtering</li>
+              </ul>
+            </div>
+            <button onclick="navigateTo('school')" class="mt-7 w-full py-3 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors">
+              <span>Explore Module</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block font-semibold text-slate-700 mb-1">Your Name *</label>
-                        <input required name="name" type="text" placeholder="Enter your full name" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                    <div>
-                        <label class="block font-semibold text-slate-700 mb-1">Mobile Number *</label>
-                        <input required name="phone" type="tel" placeholder="+91 XXXXX XXXXX" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
+          <!-- 3. Gym Management (Teal-to-Emerald) -->
+          <div class="card-gym rounded-3xl p-7 text-white shadow-xl shadow-emerald-900/15 hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-5">
+                <div class="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                  <i data-lucide="dumbbell" class="w-6 h-6 text-white"></i>
                 </div>
-                <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Your Email ID *</label>
-                    <input required name="email" type="email" placeholder="you@example.com" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+              <h3 class="text-2xl font-extrabold">Gym Management</h3>
+              <p class="text-emerald-100 text-sm mt-2 leading-relaxed">Keep fitness memberships, active/inactive plans, and fee renewals completely organized.</p>
+              <ul class="mt-5 space-y-2.5 text-sm text-emerald-50">
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-emerald-200"></i>Membership &amp; plan tracking</li>
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-emerald-200"></i>Active / inactive member toggles</li>
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-emerald-200"></i>Automated monthly billing logs</li>
+              </ul>
+            </div>
+            <button onclick="navigateTo('gym')" class="mt-7 w-full py-3 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors">
+              <span>Explore Module</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- 4. Library Management (Orange-to-Amber) -->
+          <div class="card-library rounded-3xl p-7 text-white shadow-xl shadow-orange-900/15 hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-5">
+                <div class="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                  <i data-lucide="book-open" class="w-6 h-6 text-white"></i>
                 </div>
-                <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Your Query / Institute Name *</label>
-                    <textarea required name="message" rows="4" placeholder="Tell us about your educational institute or your question..." class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+              </div>
+              <h3 class="text-2xl font-extrabold">Library Management</h3>
+              <p class="text-orange-100 text-sm mt-2 leading-relaxed">Designed for self-study and reading libraries with custom shifts and seat maps.</p>
+              <ul class="mt-5 space-y-2.5 text-sm text-orange-50">
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-orange-200"></i>Separate visual map per shift</li>
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-orange-200"></i>Custom seat &amp; shift setup</li>
+                <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-orange-200"></i>Zero double-booking conflicts</li>
+              </ul>
+            </div>
+            <button onclick="navigateTo('library')" class="mt-7 w-full py-3 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors">
+              <span>Explore Module</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- 5. Hostel Management (Violet-to-Indigo) -->
+          <div class="card-hostel rounded-3xl p-7 text-white shadow-xl shadow-indigo-900/15 hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between md:col-span-2 lg:col-span-2">
+            <div class="flex flex-col lg:flex-row lg:items-center gap-6 justify-between h-full">
+              <div class="max-w-xl">
+                <div class="flex items-center justify-between mb-5 lg:justify-start lg:gap-4">
+                  <div class="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                    <i data-lucide="bed-double" class="w-6 h-6 text-white"></i>
+                  </div>
                 </div>
-                <button type="submit" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-md transition">
-                    <i class="fa-solid fa-paper-plane mr-2"></i>Send Message
+                <h3 class="text-2xl font-extrabold">Hostel &amp; PG Management</h3>
+                <p class="text-indigo-100 text-sm mt-2 leading-relaxed">Visual room and bed occupancy tracking built for student hostels and PG accommodations. Marking a resident inactive automatically frees their bed and pauses future monthly billing while preserving complete payment history.</p>
+                <ul class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm text-indigo-50">
+                  <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-indigo-200"></i>Live Room &amp; Bed Map</li>
+                  <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-indigo-200"></i>Auto-free bed on Inactive</li>
+                  <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-indigo-200"></i>Stops future billing automatically</li>
+                  <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-indigo-200"></i>Full past receipt history</li>
+                </ul>
+              </div>
+              <div class="shrink-0 lg:self-end w-full lg:w-auto">
+                <button onclick="navigateTo('hostel')" class="w-full lg:w-auto px-8 py-3.5 rounded-xl bg-white text-[#230942] hover:bg-indigo-50 text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg transition-colors">
+                  <span>Explore Module</span>
+                  <i data-lucide="arrow-right" class="w-4 h-4"></i>
                 </button>
-            </form>
+              </div>
+            </div>
+          </div>
+
         </div>
-    </section>
+      </section>
 
-    <!-- Footer -->
-    <footer class="border-t border-slate-200 bg-white py-6 px-4 text-center text-xs text-slate-500">
-        &copy; 2026 AbeduTech. All rights reserved.
-    </footer>
+      <!-- COMMON POWER FEATURES SECTION -->
+      <section id="features-section" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center max-w-2xl mx-auto mb-10 sm:mb-12">
+          <span class="text-xs font-extrabold uppercase tracking-widest text-teal-600">Built for Reliability</span>
+          <h2 class="text-2xl sm:text-4xl font-extrabold text-[#230942] mt-2">Common Power Features</h2>
+          <p class="mt-3 text-sm sm:text-base text-slate-600">Every isolated client portal comes equipped with essential tools designed for daily operational clarity.</p>
+        </div>
 
-    <script>
-        (function () {
-            let currentSlide = 0;
-            const slides = document.querySelectorAll('.slider-item');
-            const dots = document.querySelectorAll('.slider-dot');
-            const sliderWrap = document.getElementById('portal-slider');
-            let autoTimer = null;
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div class="bg-white rounded-2xl border border-purple-100/70 shadow-sm shadow-purple-900/5 p-6 hover:shadow-md transition-shadow">
+            <div class="w-11 h-11 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center mb-4">
+              <i data-lucide="database" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-lg font-bold text-[#230942]">Isolated Multi-Client Data</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">Every client runs on a completely separate database document with custom institute branding and logo.</p>
+          </div>
 
-            function showSlide(index) {
-                if (!slides.length) return;
-                currentSlide = (index + slides.length) % slides.length;
-                slides.forEach((el, i) => {
-                    const active = i === currentSlide;
-                    el.classList.toggle('opacity-100', active);
-                    el.classList.toggle('opacity-0', !active);
-                    el.classList.toggle('pointer-events-none', !active);
-                });
-                dots.forEach((dot, i) => {
-                    const active = i === currentSlide;
-                    dot.classList.toggle('w-6', active);
-                    dot.classList.toggle('bg-indigo-600', active);
-                    dot.classList.toggle('w-2', !active);
-                    dot.classList.toggle('bg-slate-300', !active);
-                });
-            }
+          <div class="bg-white rounded-2xl border border-purple-100/70 shadow-sm shadow-purple-900/5 p-6 hover:shadow-md transition-shadow">
+            <div class="w-11 h-11 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center mb-4">
+              <i data-lucide="layout-grid" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-lg font-bold text-[#230942]">Visual Seat &amp; Bed Maps</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">Color-coded shift-wise library seat grids and hostel room/bed layouts prevent double booking automatically.</p>
+          </div>
 
-            window.moveSlide = function (step) {
-                showSlide(currentSlide + step);
-                restartAuto();
-            };
+          <div class="bg-white rounded-2xl border border-purple-100/70 shadow-sm shadow-purple-900/5 p-6 hover:shadow-md transition-shadow">
+            <div class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-4">
+              <i data-lucide="receipt" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-lg font-bold text-[#230942]">Manual Fee Tracking &amp; Receipts</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">Record cash or bank fee payments smoothly, track pending balances, and generate clean digital receipts.</p>
+          </div>
 
-            window.goToSlide = function (index) {
-                showSlide(index);
-                restartAuto();
-            };
+          <div class="bg-white rounded-2xl border border-purple-100/70 shadow-sm shadow-purple-900/5 p-6 hover:shadow-md transition-shadow">
+            <div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center mb-4">
+              <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-lg font-bold text-[#230942]">Excel / Report Export</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">Export filtered rosters, total fees billed, collected amounts, and balance summaries directly to spreadsheets.</p>
+          </div>
 
-            function startAuto() {
-                if (autoTimer) clearInterval(autoTimer);
-                autoTimer = setInterval(() => showSlide(currentSlide + 1), 4000);
-            }
+          <div class="bg-white rounded-2xl border border-purple-100/70 shadow-sm shadow-purple-900/5 p-6 hover:shadow-md transition-shadow">
+            <div class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center mb-4">
+              <i data-lucide="users" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-lg font-bold text-[#230942]">Role-Based Staff Access</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">Users and roles remain strictly scoped per portal, with individual account passwords for reverts and refunds.</p>
+          </div>
 
-            function restartAuto() {
-                startAuto();
-            }
+          <div class="bg-white rounded-2xl border border-purple-100/70 shadow-sm shadow-purple-900/5 p-6 hover:shadow-md transition-shadow">
+            <div class="w-11 h-11 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center mb-4">
+              <i data-lucide="shield-check" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-lg font-bold text-[#230942]">Password-Protected Reverts</h3>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">Sensitive fee reverts and refunds require individual staff account passwords for full accountability.</p>
+          </div>
+        </div>
+      </section>
 
-            if (sliderWrap) {
-                sliderWrap.addEventListener('mouseenter', () => clearInterval(autoTimer));
-                sliderWrap.addEventListener('mouseleave', startAuto);
-            }
+      <!-- BOTTOM CTA BANNER -->
+      <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="dark-purple-bg rounded-3xl p-8 sm:p-12 text-white text-center shadow-2xl shadow-purple-950/20">
+          <h2 class="text-2xl sm:text-4xl font-extrabold tracking-tight">Ready to Modernize Your Institute?</h2>
+          <p class="mt-3 text-sm sm:text-base text-purple-200 max-w-xl mx-auto">Schedule a free walkthrough and see how AB EduTech adapts to your Coaching, School, Gym, Library, or Hostel workflow.</p>
+          <button onclick="openDemoModal('')" class="mt-7 btn-purple-indigo inline-flex items-center gap-2 px-8 py-3.5 rounded-full text-white text-sm sm:text-base font-bold transition-all">
+            <i data-lucide="calendar-check" class="w-5 h-5"></i>
+            <span>Book Free Demo</span>
+          </button>
+        </div>
+      </section>
 
-            startAuto();
-        })();
-    </script>
+      <!-- GET IN TOUCH SECTION -->
+      <section id="contact-section" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="bg-white rounded-3xl border border-purple-100/80 shadow-sm shadow-purple-900/5 p-6 sm:p-10 lg:p-12">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            
+            <!-- Left Column: Direct Contact Info -->
+            <div class="lg:col-span-5 space-y-6">
+              <div>
+                <h2 class="text-2xl sm:text-3xl font-extrabold text-[#0f172a] tracking-tight">Get in Touch</h2>
+                <p class="mt-2.5 text-sm text-slate-600 leading-relaxed max-w-sm">
+                  Interested in getting this portal for your educational institute? Reach out directly or send us your query.
+                </p>
+              </div>
 
+              <div class="space-y-5 pt-2">
+                <!-- Mobile / WhatsApp -->
+                <div class="flex items-start gap-4">
+                  <div class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="phone" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <div class="text-xs font-semibold text-slate-400">Mobile / WhatsApp</div>
+                    <div class="mt-1 space-y-1.5">
+                      <a href="https://wa.me/919811923543" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2 text-base font-extrabold text-[#0f172a] hover:text-indigo-600 transition-colors">
+                        <span>+91 98119 23543</span>
+                        <svg class="w-4 h-4 text-emerald-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                      </a>
+                      <a href="https://wa.me/917004548092" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2 text-base font-extrabold text-[#0f172a] hover:text-indigo-600 transition-colors">
+                        <span>+91 70045 48092</span>
+                        <svg class="w-4 h-4 text-emerald-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                      </a>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Email Address -->
+                <div class="flex items-start gap-4">
+                  <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="mail" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <div class="text-xs font-semibold text-slate-400">Email Address</div>
+                    <a href="mailto:info.abedutech@gmail.com" class="mt-1 block text-base font-extrabold text-[#0f172a] hover:text-indigo-600 transition-colors">
+                      info.abedutech@gmail.com
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Column: Contact Form -->
+            <div class="lg:col-span-7">
+              <form onsubmit="submitContactForm(event)" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label for="contact-name" class="block text-xs font-bold text-[#0f172a] mb-1.5">Your Name <span class="text-slate-900">*</span></label>
+                    <input type="text" id="contact-name" required placeholder="Enter your full name" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-shadow" />
+                  </div>
+                  <div>
+                    <label for="contact-phone" class="block text-xs font-bold text-[#0f172a] mb-1.5">Mobile Number <span class="text-slate-900">*</span></label>
+                    <input type="tel" id="contact-phone" required placeholder="+91 XXXXX XXXXX" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-shadow" />
+                  </div>
+                </div>
+
+                <div>
+                  <label for="contact-email" class="block text-xs font-bold text-[#0f172a] mb-1.5">Your Email ID <span class="text-slate-900">*</span></label>
+                  <input type="email" id="contact-email" required placeholder="you@example.com" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-shadow" />
+                </div>
+
+                <div>
+                  <label for="contact-query" class="block text-xs font-bold text-[#0f172a] mb-1.5">Your Query / Institute Name <span class="text-slate-900">*</span></label>
+                  <textarea id="contact-query" rows="4" required placeholder="Tell us about your educational institute or your question..." class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-shadow resize-y"></textarea>
+                </div>
+
+                <div id="contact-status-box" class="hidden px-4 py-3 rounded-xl text-xs font-semibold"></div>
+
+                <button type="submit" id="contact-submit-btn" class="w-full py-3.5 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-600/25 transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
+                  <i data-lucide="send" class="w-4 h-4"></i>
+                  <span id="contact-submit-text">Send Message</span>
+                </button>
+              </form>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+    </div>
+    <!-- END HOME VIEW -->
+
+    <!-- ===================== DEDICATED MODULE VIEW ===================== -->
+    <div id="view-module" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-10">
+      <!-- Dynamically populated via JavaScript -->
+    </div>
+
+  </main>
+
+  <!-- =========================================================
+       3. DARK PURPLE FOOTER (#230942 to #0d031c)
+  ========================================================== -->
+  <footer class="dark-purple-bg text-purple-100 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+        
+        <!-- Brand Column -->
+        <div class="lg:col-span-2">
+          <div class="flex items-center gap-2.5 mb-4">
+            <div class="w-10 h-10 rounded-xl btn-purple-indigo flex items-center justify-center">
+              <i data-lucide="layers" class="w-5 h-5 text-white"></i>
+            </div>
+            <div>
+              <span class="block text-lg font-extrabold text-white leading-none">AB EduTech</span>
+              <span class="block text-xs text-purple-300 mt-0.5">abedutech.co.in</span>
+            </div>
+          </div>
+          <p class="text-sm text-purple-200/80 max-w-md leading-relaxed">
+            An all-in-one multi-client SaaS management platform engineered for Coaching Institutes, Schools, Gyms, Reading Libraries, and Hostels/PGs.
+          </p>
+        </div>
+
+        <!-- Quick Links to 5 Module Views -->
+        <div>
+          <h4 class="text-sm font-extrabold text-white uppercase tracking-wider mb-4">Solutions</h4>
+          <ul class="space-y-2.5 text-sm">
+            <li><button onclick="navigateTo('coaching')" class="text-purple-200/85 hover:text-white transition-colors">Coaching Management</button></li>
+            <li><button onclick="navigateTo('school')" class="text-purple-200/85 hover:text-white transition-colors">School Management</button></li>
+            <li><button onclick="navigateTo('gym')" class="text-purple-200/85 hover:text-white transition-colors">Gym Management</button></li>
+            <li><button onclick="navigateTo('library')" class="text-purple-200/85 hover:text-white transition-colors">Library Management</button></li>
+            <li><button onclick="navigateTo('hostel')" class="text-purple-200/85 hover:text-white transition-colors">Hostel Management</button></li>
+          </ul>
+        </div>
+
+        <!-- Contact Section (via Demo Form) -->
+        <div>
+          <h4 class="text-sm font-extrabold text-white uppercase tracking-wider mb-4">Get in Touch</h4>
+          <p class="text-sm text-purple-200/80 mb-4">Want a personalized setup for your institute? Request a demo anytime.</p>
+          <button onclick="openDemoModal('')" class="btn-emerald-teal px-5 py-2.5 rounded-full text-white text-sm font-bold inline-flex items-center gap-2 transition-all">
+            <i data-lucide="calendar-check" class="w-4 h-4"></i>
+            <span>Contact Us</span>
+          </button>
+        </div>
+
+      </div>
+
+      <div class="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-purple-300/80">
+        <div>&copy; <span id="year"></span> <strong class="text-white">AB EduTech</strong> (abedutech.co.in). All rights reserved.</div>
+        <div>Coaching &bull; School &bull; Gym &bull; Library &bull; Hostel</div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- =========================================================
+       4. INTERACTIVE DEMO REQUEST MODAL
+  ========================================================== -->
+  <div id="demo-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0d031c]/70 backdrop-blur-sm">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-purple-100 relative">
+      <button onclick="closeDemoModal()" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-[#230942] hover:bg-purple-50 transition-colors" aria-label="Close modal">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+
+      <!-- Form View -->
+      <div id="demo-form-container">
+        <div class="w-12 h-12 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center mb-4">
+          <i data-lucide="calendar-check" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-2xl font-extrabold text-[#230942]">Book Free Demo</h3>
+        <p class="text-sm text-slate-500 mt-1">Fill in your details and we will schedule a live walkthrough.</p>
+
+        <form onsubmit="submitDemoForm(event)" class="mt-6 space-y-4">
+          <div>
+            <label for="demo-type" class="block text-xs font-bold text-[#230942] mb-1.5">Institute Type</label>
+            <select id="demo-type" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none bg-white">
+              <option value="Coaching">Coaching Institute</option>
+              <option value="School">School</option>
+              <option value="Gym">Gym &amp; Fitness Center</option>
+              <option value="Library">Reading Library</option>
+              <option value="Hostel">Hostel / PG</option>
+            </select>
+          </div>
+          <div>
+            <label for="demo-name" class="block text-xs font-bold text-[#230942] mb-1.5">Your Name</label>
+            <input type="text" id="demo-name" required placeholder="e.g., Rahul Sharma" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none" />
+          </div>
+          <div>
+            <label for="demo-phone" class="block text-xs font-bold text-[#230942] mb-1.5">Phone Number</label>
+            <input type="tel" id="demo-phone" required placeholder="e.g., 9876543210" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none" />
+          </div>
+          <div>
+            <label for="demo-institute" class="block text-xs font-bold text-[#230942] mb-1.5">Institute Name</label>
+            <input type="text" id="demo-institute" required placeholder="e.g., Sunrise Academy" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none" />
+          </div>
+          <!-- Error message box (shown only if submission fails) -->
+          <div id="demo-error-box" class="hidden px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"></div>
+          <button type="submit" id="demo-submit-btn" class="w-full py-3.5 rounded-xl btn-purple-indigo text-white font-bold text-sm transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
+            <span id="demo-submit-text">Submit Demo Request</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Confirmation View -->
+      <div id="demo-success-container" class="hidden text-center py-4">
+        <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+          <i data-lucide="check-circle-2" class="w-9 h-9"></i>
+        </div>
+        <h3 class="text-2xl font-extrabold text-[#230942]">Demo Requested!</h3>
+        <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+          Thank you, <span id="confirm-name" class="font-bold text-[#230942]"></span>. We have received your <span id="confirm-type" class="font-bold text-purple-700"></span> demo request for <span id="confirm-institute" class="font-bold text-[#230942]"></span> and will reach out on <span id="confirm-phone" class="font-bold text-[#230942]"></span>.
+        </p>
+        <button onclick="closeDemoModal()" class="mt-6 w-full py-3 rounded-xl bg-[#230942] text-white font-bold text-sm hover:bg-[#18062f] transition-colors">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       JAVASCRIPT LOGIC (Multi-View, Interactive Previews & Modal)
+  ========================================================== -->
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // Library shift-wise seat availability data
+    const LIBRARY_SHIFTS = {
+      morning: {
+        label: 'Shift 1: Morning (06:00 AM – 12:00 PM)',
+        seats: [1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 0]
+      },
+      afternoon: {
+        label: 'Shift 2: Afternoon (12:00 PM – 06:00 PM)',
+        seats: [0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0]
+      },
+      evening: {
+        label: 'Shift 3: Evening (06:00 PM – 11:00 PM)',
+        seats: [1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1]
+      },
+      fullday: {
+        label: 'Shift 4: Full Day (06:00 AM – 11:00 PM)',
+        seats: [1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1]
+      }
+    };
+
+    // Hostel sample bed state (interactive toggle to demonstrate auto-freeing beds)
+    const HOSTEL_ROOMS = [
+      {
+        name: 'Room 101 (3-Sharing)',
+        beds: [
+          { id: '101-A', label: 'Bed A', occupied: true, resident: 'Aman Kumar' },
+          { id: '101-B', label: 'Bed B', occupied: true, resident: 'Sahil Raj' },
+          { id: '101-C', label: 'Bed C', occupied: false, resident: 'Vacant' }
+        ]
+      },
+      {
+        name: 'Room 102 (2-Sharing)',
+        beds: [
+          { id: '102-A', label: 'Bed A', occupied: true, resident: 'Rohit Verma' },
+          { id: '102-B', label: 'Bed B', occupied: false, resident: 'Vacant' }
+        ]
+      }
+    ];
+
+    const MODULES = {
+      coaching: {
+        key: 'coaching',
+        label: 'Coaching',
+        heroClass: 'card-coaching',
+        icon: 'graduation-cap',
+        badge: 'Coaching & Tuition Management',
+        title: 'Smart Coaching Management',
+        subtitle: 'Manage multiple batches, student rosters, manual fee tracking, pending dues, and instant digital receipts inside your own isolated portal.',
+        features: [
+          { icon: 'users', title: 'Batch & Student Roster', desc: 'Organize students by class, subject, and batch timing with fast search.' },
+          { icon: 'receipt', title: 'Manual Fee Tracking', desc: 'Record cash or bank fee payments accurately and issue instant receipts.' },
+          { icon: 'calendar-clock', title: 'Automated Monthly Billing', desc: 'Keep monthly fee due dates synced automatically for active students.' },
+          { icon: 'file-spreadsheet', title: 'Excel / Report Export', desc: 'Export filtered student lists, collected fees, and pending balances.' },
+          { icon: 'shield-check', title: 'Role-Based Staff Access', desc: 'Protect reverts and refunds with individual staff account passwords.' },
+          { icon: 'database', title: 'Dedicated Cloud Portal', desc: 'Your coaching data and branding remain completely isolated from other institutes.' }
+        ],
+        previewHtml: `
+          <div class="bg-white rounded-3xl border border-purple-100/80 shadow-sm overflow-hidden">
+            <div class="px-6 py-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 class="text-base font-extrabold text-[#230942]">Student Overview &amp; Fee Summary <span class="text-slate-400 font-medium text-xs">(Sample)</span></h4>
+                <p class="text-xs text-slate-500 mt-0.5">Instant visibility into paid fees and pending balances</p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">Morning Batch</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <th class="px-6 py-3.5">Roll No.</th>
+                    <th class="px-6 py-3.5">Student Name</th>
+                    <th class="px-6 py-3.5">Batch</th>
+                    <th class="px-6 py-3.5">Paid / Total</th>
+                    <th class="px-6 py-3.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="px-6 py-3.5 font-semibold text-slate-500">CO-101</td>
+                    <td class="px-6 py-3.5 font-bold text-[#230942]">Aarav Verma</td>
+                    <td class="px-6 py-3.5 text-slate-600">Class 12 • Physics</td>
+                    <td class="px-6 py-3.5 font-medium text-slate-800">₹2,500 / ₹2,500</td>
+                    <td class="px-6 py-3.5"><span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">Paid</span></td>
+                  </tr>
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="px-6 py-3.5 font-semibold text-slate-500">CO-102</td>
+                    <td class="px-6 py-3.5 font-bold text-[#230942]">Sneha Gupta</td>
+                    <td class="px-6 py-3.5 text-slate-600">Class 11 • Maths</td>
+                    <td class="px-6 py-3.5 font-medium text-slate-800">₹1,000 / ₹2,500</td>
+                    <td class="px-6 py-3.5"><span class="px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-bold">Pending ₹1,500</span></td>
+                  </tr>
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="px-6 py-3.5 font-semibold text-slate-500">CO-103</td>
+                    <td class="px-6 py-3.5 font-bold text-[#230942]">Rohan Singh</td>
+                    <td class="px-6 py-3.5 text-slate-600">Class 12 • Chemistry</td>
+                    <td class="px-6 py-3.5 font-medium text-slate-800">₹2,500 / ₹2,500</td>
+                    <td class="px-6 py-3.5"><span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">Paid</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `
+      },
+      school: {
+        key: 'school',
+        label: 'School',
+        heroClass: 'card-school',
+        icon: 'school',
+        badge: 'School Fee Management Portal',
+        title: 'School Fee Management',
+        subtitle: 'A dedicated fee management portal built exclusively for schools to handle monthly fee billing, paid and pending balance tracking, digital receipts, and spreadsheet exports.',
+        features: [
+          { icon: 'calendar-clock', title: 'Monthly Fee Billing & Tracking', desc: 'Keep monthly school fee cycles organized with clear billed amounts and due statuses.' },
+          { icon: 'wallet', title: 'Paid Fees & Pending Balance Overview', desc: 'See total fees collected alongside pending balances for every class and section.' },
+          { icon: 'receipt', title: 'Fee Receipt Generation & History', desc: 'Record manual fee payments cleanly and maintain complete receipt history.' },
+          { icon: 'filter', title: 'Class & Section-wise Fee Filtering', desc: 'Quickly filter fee ledgers and pending dues by class, section, and payment status.' },
+          { icon: 'shield-check', title: 'Password-Protected Revert / Refund Logs', desc: 'Sensitive fee reverts and refunds require individual account passwords for safety.' },
+          { icon: 'file-spreadsheet', title: 'Excel (.xlsx) Fee Report Export', desc: 'Export filtered fee collections, paid totals, and pending balance reports in one click.' }
+        ],
+        previewHtml: `
+          <div class="bg-white rounded-3xl border border-purple-100/80 shadow-sm overflow-hidden">
+            <div class="px-6 py-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 class="text-base font-extrabold text-[#230942]">Student Overview &amp; Fee Summary <span class="text-slate-400 font-medium text-xs">(Sample)</span></h4>
+                <p class="text-xs text-slate-500 mt-0.5">Instant visibility into paid fees and pending balances</p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">Class 10–12</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <th class="px-6 py-3.5">Roll No.</th>
+                    <th class="px-6 py-3.5">Student Name</th>
+                    <th class="px-6 py-3.5">Class / Section</th>
+                    <th class="px-6 py-3.5">Paid / Total</th>
+                    <th class="px-6 py-3.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="px-6 py-3.5 font-semibold text-slate-500">SC-101</td>
+                    <td class="px-6 py-3.5 font-bold text-[#230942]">Aarav Verma</td>
+                    <td class="px-6 py-3.5 text-slate-600">Class 10 &bull; Sec A</td>
+                    <td class="px-6 py-3.5 font-medium text-slate-800">₹2,500 / ₹2,500</td>
+                    <td class="px-6 py-3.5"><span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">Paid</span></td>
+                  </tr>
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="px-6 py-3.5 font-semibold text-slate-500">SC-102</td>
+                    <td class="px-6 py-3.5 font-bold text-[#230942]">Sneha Gupta</td>
+                    <td class="px-6 py-3.5 text-slate-600">Class 9 &bull; Sec B</td>
+                    <td class="px-6 py-3.5 font-medium text-slate-800">₹1,000 / ₹2,500</td>
+                    <td class="px-6 py-3.5"><span class="px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-bold">Pending ₹1,500</span></td>
+                  </tr>
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="px-6 py-3.5 font-semibold text-slate-500">SC-103</td>
+                    <td class="px-6 py-3.5 font-bold text-[#230942]">Rohan Singh</td>
+                    <td class="px-6 py-3.5 text-slate-600">Class 10 &bull; Sec A</td>
+                    <td class="px-6 py-3.5 font-medium text-slate-800">₹2,500 / ₹2,500</td>
+                    <td class="px-6 py-3.5"><span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">Paid</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `
+      },
+      gym: {
+        key: 'gym',
+        label: 'Gym',
+        heroClass: 'card-gym',
+        icon: 'dumbbell',
+        badge: 'Gym & Fitness Center Portal',
+        title: 'Smart Gym Management',
+        subtitle: 'Track active memberships, monthly billing, renewal statuses, and manual fee receipts without messy spreadsheets.',
+        features: [
+          { icon: 'activity', title: 'Membership Status Tracking', desc: 'Easily see active and inactive gym members at a single glance.' },
+          { icon: 'calendar-clock', title: 'Monthly Billing Sync', desc: 'Keep monthly dues updated automatically for all active memberships.' },
+          { icon: 'receipt', title: 'Manual Fee Receipts', desc: 'Record cash or bank fee payments cleanly with full payment history.' },
+          { icon: 'user-x', title: 'Clean Inactive Handling', desc: 'Marking a member inactive pauses future billing while keeping past logs.' },
+          { icon: 'file-spreadsheet', title: 'Spreadsheet Exports', desc: 'Download filtered active member lists and pending dues in one click.' },
+          { icon: 'shield-check', title: 'Role-Based Staff Access', desc: 'Individual staff passwords protect sensitive reverts and membership updates.' }
+        ],
+        previewHtml: `
+          <div class="bg-white rounded-3xl border border-purple-100/80 shadow-sm overflow-hidden">
+            <div class="px-6 py-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 class="text-base font-extrabold text-[#230942]">Membership &amp; Renewal Status <span class="text-slate-400 font-medium text-xs">(Sample)</span></h4>
+                <p class="text-xs text-slate-500 mt-0.5">Quick view of active plans and pending renewals</p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">Active Roster</span>
+            </div>
+            <div class="divide-y divide-slate-100 text-sm">
+              <div class="px-6 py-4 flex items-center justify-between hover:bg-slate-50/70">
+                <div><div class="font-bold text-[#230942]">Vikram Malhotra</div><div class="text-xs text-slate-500">Quarterly Plan &bull; ₹3,500</div></div>
+                <span class="px-3 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-bold">Due ₹1,000</span>
+              </div>
+              <div class="px-6 py-4 flex items-center justify-between hover:bg-slate-50/70">
+                <div><div class="font-bold text-[#230942]">Priya Nair</div><div class="text-xs text-slate-500">Monthly Plan &bull; ₹1,200</div></div>
+                <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">Paid</span>
+              </div>
+              <div class="px-6 py-4 flex items-center justify-between hover:bg-slate-50/70">
+                <div><div class="font-bold text-[#230942]">Karan Mehta</div><div class="text-xs text-slate-500">Annual Plan &bull; ₹10,000</div></div>
+                <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-bold">Inactive</span>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      library: {
+        key: 'library',
+        label: 'Library',
+        heroClass: 'card-library',
+        icon: 'book-open',
+        badge: 'Self-Study & Reading Library',
+        title: 'Shift-Wise Library Seat Maps',
+        subtitle: 'Configure your exact number of shifts and seats. Switching shifts automatically filters the visual seat map so double booking never happens.',
+        features: [
+          { icon: 'layout-grid', title: 'Separate Map Per Shift', desc: 'View dedicated seat grids for Morning, Afternoon, Evening, or Full-Day shifts.' },
+          { icon: 'sliders-horizontal', title: 'Dynamic Seat Setup', desc: 'Add the exact number of seats and shift timings your library offers.' },
+          { icon: 'user-check', title: 'Instant Seat Release', desc: 'Marking a member inactive immediately frees their seat for new admissions.' },
+          { icon: 'receipt', title: 'Manual Fee & Receipts', desc: 'Track monthly seat fees cleanly and issue instant digital receipts.' },
+          { icon: 'file-spreadsheet', title: 'Export Occupancy Reports', desc: 'Download shift-wise student and fee reports directly to Excel.' },
+          { icon: 'database', title: 'Isolated Library Portal', desc: 'Your data, seats, and branding remain completely separate and private.' }
+        ],
+        previewHtml: `
+          <div class="bg-white rounded-3xl border border-purple-100/80 shadow-sm p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+              <div>
+                <h4 class="text-base font-extrabold text-[#230942]">Interactive Shift-Wise Seat Map <span class="text-slate-400 font-medium text-xs">(Sample)</span></h4>
+                <p id="lib-shift-label" class="text-xs text-slate-500 mt-0.5">Shift 1: Morning (06:00 AM – 12:00 PM)</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <label for="lib-shift-select" class="text-xs font-bold text-[#230942]">Select Shift:</label>
+                <select id="lib-shift-select" onchange="renderLibrarySeats(this.value)" class="px-3.5 py-2 rounded-xl border border-orange-200 bg-orange-50 text-xs font-bold text-orange-900 outline-none focus:ring-2 focus:ring-orange-500">
+                  <option value="morning">Morning</option>
+                  <option value="afternoon">Afternoon</option>
+                  <option value="evening">Evening</option>
+                  <option value="fullday">Full Day</option>
+                </select>
+              </div>
+            </div>
+            <div id="lib-seat-grid" class="grid grid-cols-3 sm:grid-cols-5 gap-3"></div>
+            <div class="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-4 font-bold text-slate-600">
+                <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-md bg-emerald-500"></span> Vacant</span>
+                <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-md bg-rose-500"></span> Occupied</span>
+              </div>
+              <span id="lib-seat-summary" class="font-extrabold text-[#230942]"></span>
+            </div>
+          </div>
+        `
+      },
+      hostel: {
+        key: 'hostel',
+        label: 'Hostel',
+        heroClass: 'card-hostel',
+        icon: 'bed-double',
+        badge: 'Hostel & PG Management',
+        title: 'Visual Room & Bed Occupancy Map',
+        subtitle: 'Track floors, rooms, and beds visually. Marking a resident inactive automatically frees their bed and pauses future monthly billing while preserving full history.',
+        features: [
+          { icon: 'bed-double', title: 'Live Bed Occupancy Map', desc: 'See vacant and occupied beds across rooms with clear color coding.' },
+          { icon: 'refresh-cw', title: 'Auto-Free Bed on Inactive', desc: 'Checking out a resident immediately releases their bed on the visual map.' },
+          { icon: 'calendar-off', title: 'Stops Future Billing', desc: 'Automated monthly fee generation stops instantly for inactive residents.' },
+          { icon: 'history', title: 'History Stays Intact', desc: 'Past payments and receipts remain safely archived for future reference.' },
+          { icon: 'receipt', title: 'Manual Fee Tracking', desc: 'Record rent payments cleanly and block accidental new fees on inactive records.' },
+          { icon: 'shield-check', title: 'Role-Based Security', desc: 'Individual staff passwords protect sensitive reverts and updates.' }
+        ],
+        previewHtml: `
+          <div class="bg-white rounded-3xl border border-purple-100/80 shadow-sm p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+              <div>
+                <h4 class="text-base font-extrabold text-[#230942]">Interactive Room &amp; Bed Map <span class="text-slate-400 font-medium text-xs">(Sample)</span></h4>
+                <p class="text-xs text-slate-500 mt-0.5">Click any occupied bed below to simulate marking a resident Inactive</p>
+              </div>
+              <span id="hostel-vacant-badge" class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold"></span>
+            </div>
+            <div id="hostel-rooms-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+          </div>
+        `
+      }
+    };
+
+    // Toggle desktop dropdown click support
+    function toggleDesktopDropdown(e) {
+      e.stopPropagation();
+      const menu = document.getElementById('desktop-solutions-menu');
+      const isVisible = menu.classList.contains('opacity-100');
+      if (isVisible) {
+        menu.classList.remove('opacity-100', 'visible', 'translate-y-0');
+        menu.classList.add('opacity-0', 'invisible', 'translate-y-2');
+      } else {
+        menu.classList.remove('opacity-0', 'invisible', 'translate-y-2');
+        menu.classList.add('opacity-100', 'visible', 'translate-y-0');
+      }
+    }
+
+    document.addEventListener('click', () => {
+      const menu = document.getElementById('desktop-solutions-menu');
+      if (menu) {
+        menu.classList.remove('opacity-100', 'visible', 'translate-y-0');
+        menu.classList.add('opacity-0', 'invisible', 'translate-y-2');
+      }
+    });
+
+    // Mobile menu toggle
+    function toggleMobileMenu(forceClose = false) {
+      const menu = document.getElementById('mobile-menu');
+      const icon = document.getElementById('mobile-menu-icon');
+      const willOpen = forceClose ? false : menu.classList.contains('hidden');
+      if (willOpen) {
+        menu.classList.remove('hidden');
+        icon.setAttribute('data-lucide', 'x');
+      } else {
+        menu.classList.add('hidden');
+        icon.setAttribute('data-lucide', 'menu');
+      }
+      lucide.createIcons();
+    }
+
+    // View Switching (Home <-> Dedicated Module Views)
+    function navigateTo(view) {
+      const homeEl = document.getElementById('view-home');
+      const moduleEl = document.getElementById('view-module');
+      toggleMobileMenu(true);
+
+      if (view === 'home') {
+        moduleEl.classList.add('hidden');
+        homeEl.classList.remove('hidden');
+      } else if (MODULES[view]) {
+        const mod = MODULES[view];
+        homeEl.classList.add('hidden');
+        renderModuleView(mod);
+        moduleEl.classList.remove('hidden');
+        if (view === 'library') renderLibrarySeats('morning');
+        if (view === 'hostel') renderHostelRooms();
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      lucide.createIcons();
+    }
+
+    function scrollToSection(id) {
+      toggleMobileMenu(true);
+      const homeEl = document.getElementById('view-home');
+      if (homeEl.classList.contains('hidden')) {
+        navigateTo('home');
+        setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 150);
+      } else {
+        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+
+    // Render dedicated module page view
+    function renderModuleView(mod) {
+      const container = document.getElementById('view-module');
+      container.innerHTML = `
+        <!-- Breadcrumb -->
+        <div>
+          <button onclick="navigateTo('home')" class="inline-flex items-center gap-1.5 text-sm font-bold text-purple-700 hover:text-[#230942] transition-colors">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            <span>Back to Home</span>
+          </button>
+        </div>
+
+        <!-- Module Gradient Hero Banner -->
+        <section class="${mod.heroClass} rounded-3xl p-7 sm:p-10 text-white shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+          <div class="max-w-2xl">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/20 backdrop-blur-sm text-xs font-bold mb-4">
+              <i data-lucide="${mod.icon}" class="w-4 h-4"></i>
+              <span>${mod.badge}</span>
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">${mod.title}</h1>
+            <p class="mt-3 text-sm sm:text-base text-white/90 leading-relaxed">${mod.subtitle}</p>
+          </div>
+          <div class="shrink-0">
+            <button onclick="openDemoModal('${mod.label}')" class="px-7 py-3.5 rounded-full bg-white text-[#230942] hover:bg-slate-50 text-sm font-extrabold shadow-lg inline-flex items-center gap-2 transition-colors">
+              <i data-lucide="calendar-check" class="w-4 h-4"></i>
+              <span>Book ${mod.label} Demo</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 6 Tailored Features Grid -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          ${mod.features.map(f => `
+            <div class="bg-white rounded-2xl border border-purple-100/70 shadow-sm p-6 hover:shadow-md transition-shadow">
+              <div class="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center mb-4">
+                <i data-lucide="${f.icon}" class="w-5 h-5"></i>
+              </div>
+              <h3 class="text-base font-bold text-[#230942]">${f.title}</h3>
+              <p class="mt-1.5 text-sm text-slate-600">${f.desc}</p>
+            </div>
+          `).join('')}
+        </section>
+
+        <!-- Interactive Preview Card -->
+        <section>
+          ${mod.previewHtml}
+        </section>
+
+        <!-- Module Bottom CTA -->
+        <section class="dark-purple-bg rounded-3xl p-7 sm:p-9 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-xl">
+          <div>
+            <h3 class="text-xl sm:text-2xl font-extrabold">Ready to launch your ${mod.label} portal?</h3>
+            <p class="text-sm text-purple-200 mt-1">Get a dedicated, isolated workspace branded for your institute.</p>
+          </div>
+          <button onclick="openDemoModal('${mod.label}')" class="btn-purple-indigo px-7 py-3.5 rounded-full text-white text-sm font-bold shrink-0">
+            Book Free Demo
+          </button>
+        </section>
+      `;
+    }
+
+    // Render Library shift-wise seat availability grid
+    function renderLibrarySeats(shiftKey) {
+      const data = LIBRARY_SHIFTS[shiftKey];
+      const grid = document.getElementById('lib-seat-grid');
+      const label = document.getElementById('lib-shift-label');
+      const summary = document.getElementById('lib-seat-summary');
+      if (!grid || !data) return;
+
+      label.textContent = data.label;
+      let occupied = 0;
+      grid.innerHTML = data.seats.map((isOccupied, idx) => {
+        if (isOccupied) occupied++;
+        const seatNum = String(idx + 1).padStart(2, '0');
+        return isOccupied
+          ? `<div class="h-14 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 flex flex-col items-center justify-center"><span class="text-xs font-extrabold">Seat ${seatNum}</span><span class="text-[10px] font-semibold">Occupied</span></div>`
+          : `<div class="h-14 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex flex-col items-center justify-center"><span class="text-xs font-extrabold">Seat ${seatNum}</span><span class="text-[10px] font-semibold">Vacant</span></div>`;
+      }).join('');
+      const free = data.seats.length - occupied;
+      summary.textContent = `${free} Vacant • ${occupied} Occupied`;
+    }
+
+    // Render interactive Hostel Room & Bed occupancy grid
+    function renderHostelRooms() {
+      const container = document.getElementById('hostel-rooms-grid');
+      const badge = document.getElementById('hostel-vacant-badge');
+      if (!container) return;
+
+      let vacantCount = 0;
+      container.innerHTML = HOSTEL_ROOMS.map((room, rIdx) => `
+        <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200/80">
+          <div class="text-sm font-extrabold text-[#230942] mb-3">${room.name}</div>
+          <div class="space-y-2.5">
+            ${room.beds.map((bed, bIdx) => {
+              if (!bed.occupied) vacantCount++;
+              return bed.occupied
+                ? `<button onclick="toggleHostelBed(${rIdx}, ${bIdx})" class="w-full px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold flex items-center justify-between transition-colors">
+                     <span>${bed.label} • ${bed.resident}</span>
+                     <span class="underline">Mark Inactive</span>
+                   </button>`
+                : `<button onclick="toggleHostelBed(${rIdx}, ${bIdx})" class="w-full px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold flex items-center justify-between transition-colors">
+                     <span>${bed.label} • Vacant</span>
+                     <span>+ Assign</span>
+                   </button>`;
+            }).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      badge.textContent = `${vacantCount} Bed${vacantCount === 1 ? '' : 's'} Vacant`;
+    }
+
+    function toggleHostelBed(rIdx, bIdx) {
+      const bed = HOSTEL_ROOMS[rIdx].beds[bIdx];
+      bed.occupied = !bed.occupied;
+      bed.resident = bed.occupied ? 'New Resident' : 'Vacant';
+      renderHostelRooms();
+    }
+
+    // Demo Modal Controls
+    function openDemoModal(preselect) {
+      document.getElementById('demo-form-container').classList.remove('hidden');
+      document.getElementById('demo-success-container').classList.add('hidden');
+      const errBox = document.getElementById('demo-error-box');
+      if (errBox) {
+        errBox.classList.add('hidden');
+        errBox.textContent = '';
+      }
+      if (preselect) {
+        const sel = document.getElementById('demo-type');
+        for (const opt of sel.options) {
+          if (opt.value.toLowerCase().includes(preselect.toLowerCase())) {
+            sel.value = opt.value;
+            break;
+          }
+        }
+      }
+      document.getElementById('demo-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeDemoModal() {
+      document.getElementById('demo-modal').classList.add('hidden');
+    }
+
+    // FormSubmit.co AJAX Endpoint
+    const FORMSUBMIT_ENDPOINT = 'https://formsubmit.co/ajax/info.abedtech@gmail.com';
+
+    async function submitDemoForm(e) {
+      e.preventDefault();
+
+      const submitBtn = document.getElementById('demo-submit-btn');
+      const submitText = document.getElementById('demo-submit-text');
+      const errorBox = document.getElementById('demo-error-box');
+
+      const name = document.getElementById('demo-name').value.trim();
+      const phone = document.getElementById('demo-phone').value.trim();
+      const institute = document.getElementById('demo-institute').value.trim();
+      const type = document.getElementById('demo-type').value;
+
+      // Reset error state and show loading state
+      errorBox.classList.add('hidden');
+      errorBox.textContent = '';
+      submitBtn.disabled = true;
+      submitText.textContent = 'Sending...';
+
+      try {
+        const response = await fetch(FORMSUBMIT_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify({
+            _subject: 'New Demo Request — AB EduTech',
+            _captcha: 'false',
+            _template: 'table',
+            'Institute Type': type,
+            'Name': name,
+            'Phone': phone,
+            'Institute Name': institute
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error('Request failed');
+        }
+
+        // Show confirmation view on success
+        document.getElementById('confirm-name').textContent = name;
+        document.getElementById('confirm-phone').textContent = phone;
+        document.getElementById('confirm-institute').textContent = institute;
+        document.getElementById('confirm-type').textContent = type;
+        document.getElementById('demo-form-container').classList.add('hidden');
+        document.getElementById('demo-success-container').classList.remove('hidden');
+        e.target.reset();
+        lucide.createIcons();
+      } catch (err) {
+        // Show graceful retry message on network/API error
+        errorBox.textContent = 'Could not send your request right now. Please check your internet connection and try again.';
+        errorBox.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        submitText.textContent = 'Submit Demo Request';
+      }
+    }
+
+    async function submitContactForm(e) {
+      e.preventDefault();
+
+      const submitBtn = document.getElementById('contact-submit-btn');
+      const submitText = document.getElementById('contact-submit-text');
+      const statusBox = document.getElementById('contact-status-box');
+
+      const name = document.getElementById('contact-name').value.trim();
+      const phone = document.getElementById('contact-phone').value.trim();
+      const email = document.getElementById('contact-email').value.trim();
+      const query = document.getElementById('contact-query').value.trim();
+
+      statusBox.classList.add('hidden');
+      statusBox.className = 'hidden px-4 py-3 rounded-xl text-xs font-semibold';
+      submitBtn.disabled = true;
+      submitText.textContent = 'Sending...';
+
+      try {
+        const response = await fetch(FORMSUBMIT_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify({
+            _subject: 'New Contact Query — AB EduTech',
+            _captcha: 'false',
+            _template: 'table',
+            'Name': name,
+            'Mobile Number': phone,
+            'Email ID': email,
+            'Query / Institute Name': query
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error('Request failed');
+        }
+
+        statusBox.textContent = 'Thank you! Your message has been sent successfully. We will get back to you soon.';
+        statusBox.classList.remove('hidden');
+        statusBox.classList.add('bg-emerald-50', 'border', 'border-emerald-200', 'text-emerald-700');
+        e.target.reset();
+      } catch (err) {
+        statusBox.textContent = 'Could not send your message right now. Please check your internet connection and try again.';
+        statusBox.classList.remove('hidden');
+        statusBox.classList.add('bg-rose-50', 'border', 'border-rose-200', 'text-rose-700');
+      } finally {
+        submitBtn.disabled = false;
+        submitText.textContent = 'Send Message';
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => lucide.createIcons());
+  </script>
 </body>
 </html>
