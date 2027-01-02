@@ -498,7 +498,7 @@
             const banner = document.getElementById('portal-switch-banner');
             const labelEl = document.getElementById('portal-switch-label');
             if (!banner) return;
-            const active = isViewingClientPortal();
+            const active = isViewingClientPortal() && state.currentRole === 'Administrator';
             banner.classList.toggle('hidden', !active);
             banner.classList.toggle('flex', active);
             if (active && labelEl) {
@@ -2232,10 +2232,10 @@
             if (googleBtn) googleBtn.style.display = isLive ? 'flex' : 'none';
             if (subtitleEl) {
                 subtitleEl.textContent = (isLive && !isPopupSupported)
-                    ? 'Preview Mode: Google Sign-In requires http/https.'
+                ? 'Preview Mode: Google Sign-In requires http/https.'
                     : (isLive
                         ? 'Sign in securely with your registered Google account.'
-                        : 'Demo / Local Mode: Enter your User ID and password.');
+        : 'Demo / Local Mode: Enter your User ID and password.');
             }
 
             if (state.isAuthenticated) {
