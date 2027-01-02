@@ -66,9 +66,7 @@
             from { opacity: 0; transform: translateY(8px); }
             to { opacity: 1; transform: translateY(0); }
         }
-        #main-content > div {
-            animation: fadeSlideUp 0.24s ease-out;
-        }
+        /* Removed re-render blink animation on #main-content > div for smooth saves */
         @media print {
             body * { visibility: hidden; }
             #app-shell, #toast { display: none !important; }
@@ -119,7 +117,7 @@
                         Portal Access
                     </div>
                     <h3 class="text-2xl font-extrabold bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-rose-500 bg-clip-text text-transparent">Welcome back</h3>
-                    <p id="login-subtitle" class="text-xs text-slate-500">Demo / Local Mode: Enter your User ID and password.</p>
+                    <p id="login-subtitle" class="text-xs text-slate-500">Sign in securely with your registered account.</p>
                 </div>
                 <form id="local-login-form" onsubmit="handleLoginSubmit(event)" autocomplete="off" class="space-y-4" style="display: block;">
                     <div>
@@ -390,7 +388,7 @@
             loginSessions: [],
             clientPortals: [],
             auditLogs: [],
-            users: [{ id: 'USR-01', name: 'Admin User', email: 'admin', password: '', role: 'Administrator', status: 'Active' }],
+            users: [{ id: 'USR-01', name: 'Admin User', email: 'info.abedutech@gmail.com', password: '', role: 'Administrator', status: 'Active' }],
             roles: [
                 { name: 'Administrator', isSystem: true, permissions: { canViewFees: true, canEditStudents: true, canCollectFees: true, canManageSettings: true, canAccessAdmin: true } },
                 { name: 'Director', isSystem: true, permissions: { canViewFees: true, canEditStudents: true, canCollectFees: true, canManageSettings: true, canAccessAdmin: false } },
@@ -550,8 +548,108 @@
             p.portalActive = Boolean(isActive);
             logAuditEvent(isActive ? 'Portal Resumed' : 'Portal Paused', `${p.name} (${p.collectionPath})`);
             saveState();
+            // Auto-sync Kill Switch (portalActive) directly to the client's own Firebase doc
+            if (isFirebaseConnected() && fbDb && p.collectionPath) {
+                const parts = String(p.collectionPath).split('/').filter(Boolean);
+                if (parts.length >= 2 && parts.length % 2 === 0) {
+                    fbDb.doc(parts.join('/')).set({ portalActive: Boolean(isActive), updatedAt: new Date().toISOString() }, { merge: true })
+                        .then(() => showToast(`${p.name} Kill Switch synced: ${isActive ? 'Active (LIVE)' : 'Paused (LOCKED)'}.`))
+                        .catch(err => {
+                            console.error('Portal kill-switch sync failed:', err);
+                            showToast(`List updated, but remote lock sync failed for ${p.name}.`, 'error');
+                        });
+                }
+            }
             renderAll();
             showToast(`${p.name} is now ${isActive ? 'Active (LIVE)' : 'Paused (LOCKED)'}.`);
+        }
+        function openEditClientPortalModal(portalId) {
+            const list = Array.isArray(state.clientPortals) ? state.clientPortals : [];
+            const p = list.find(x => x.id === portalId);
+            if (!p) return;
+            const knownRoles = Array.from(new Set(['Director', 'Manager', 'Warden', 'Librarian', 'Owner', ...(Array.isArray(state.roles) ? state.roles.filter(r => r && r.name !== 'Administrator').map(r => r.name) : [])]));
+            const isCustomRole = Boolean(p.ownerRole && !knownRoles.includes(p.ownerRole));
+            openModal(`
+                <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-pen-to-square text-indigo-600"></i> Edit Client Portal</h3>
+                    <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <form onsubmit="handleEditClientPortalSubmit(event, '${p.id}')" class="p-6 space-y-4 text-xs">
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Firebase Path (Locked)</span>
+                        <span class="font-mono font-bold text-slate-800">${p.collectionPath}</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Business / Facility Name *</label>
+                            <input required name="name" type="text" value="${String(p.name || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Business Mode Preset *</label>
+                            <select name="mode" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">
+                                ${Object.keys(BUSINESS_PRESETS).map(k => `<option value="${k}" ${p.mode === k ? 'selected' : ''}>${BUSINESS_PRESETS[k].name}</option>`).join('')}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Owner / Director Gmail *</label>
+                            <input required name="ownerEmail" type="email" value="${String(p.ownerEmail || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Owner Role Name</label>
+                            <select name="ownerRole" onchange="document.getElementById('edit-portal-custom-role-wrap').classList.toggle('hidden', this.value !== '__custom__')" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white">
+                                ${knownRoles.map(rn => `<option value="${rn.replace(/"/g, '&quot;')}" ${(p.ownerRole || 'Director') === rn ? 'selected' : ''}>${rn}</option>`).join('')}
+                                <option value="__custom__" ${isCustomRole ? 'selected' : ''}>+ Custom Role...</option>
+                            </select>
+                            <div id="edit-portal-custom-role-wrap" class="${isCustomRole ? '' : 'hidden'} mt-1.5">
+                                <input name="ownerRoleCustom" type="text" value="${isCustomRole ? String(p.ownerRole || '').replace(/"/g, '&quot;') : ''}" placeholder="Type custom role name" class="w-full px-3 py-1.5 border border-indigo-200 rounded-xl bg-indigo-50/40">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Subscription Plan</label>
+                            <input name="plan" type="text" value="${String(p.plan || 'Annual').replace(/"/g, '&quot;')}" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Expiry Date</label>
+                            <input name="expiryDate" type="date" value="${formatDateOnly(p.expiryDate)}" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Max Staff Users</label>
+                            <input name="maxUsers" type="number" min="1" max="500" value="${Math.max(1, Number(p.maxUsers || 5))}" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+                        </div>
+                    </div>
+                    <div class="pt-2 flex justify-end gap-2">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold text-slate-600">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold"><i class="fa-solid fa-check mr-1.5"></i>Save Changes</button>
+                    </div>
+                </form>
+            `);
+        }
+        function handleEditClientPortalSubmit(e, portalId) {
+            e.preventDefault();
+            const list = Array.isArray(state.clientPortals) ? state.clientPortals : [];
+            const p = list.find(x => x.id === portalId);
+            if (!p) return;
+            const fd = new FormData(e.target);
+            const name = (fd.get('name') || '').trim();
+            if (!name) return;
+            const rawRole = (fd.get('ownerRole') || 'Director').trim();
+            const customRole = (fd.get('ownerRoleCustom') || '').trim();
+            p.name = name;
+            p.mode = fd.get('mode') || p.mode || 'school';
+            p.ownerEmail = (fd.get('ownerEmail') || '').trim();
+            p.ownerRole = (rawRole === '__custom__' ? (customRole || 'Director') : rawRole) || 'Director';
+            p.plan = (fd.get('plan') || 'Annual').trim();
+            p.expiryDate = formatDateOnly(fd.get('expiryDate'));
+            p.maxUsers = Math.max(1, Number(fd.get('maxUsers') || 5));
+            logAuditEvent('Client Portal Updated', `${p.name} (${p.collectionPath}) • Owner: ${p.ownerEmail} • Exp: ${p.expiryDate || '—'}`);
+            saveState();
+            closeModal();
+            renderAll();
+            showToast(`Portal "${p.name}" updated!`);
         }
         function deleteClientPortal(portalId) {
             const list = Array.isArray(state.clientPortals) ? state.clientPortals : [];
@@ -2232,10 +2330,10 @@
             if (googleBtn) googleBtn.style.display = isLive ? 'flex' : 'none';
             if (subtitleEl) {
                 subtitleEl.textContent = (isLive && !isPopupSupported)
-                ? 'Preview Mode: Google Sign-In requires http/https.'
+                    ? 'Preview Mode: Google Sign-In requires http/https.'
                     : (isLive
                         ? 'Sign in securely with your registered Google account.'
-        : 'Demo / Local Mode: Enter your User ID and password.');
+                        : 'Demo / Local Mode: Sign in with your registered account.');
             }
 
             if (state.isAuthenticated) {
@@ -5555,6 +5653,7 @@
                                         </td>
                                         <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
                                             <button onclick="copyPortalInviteLink('${p.slug}')" title="Copy ?portal=${p.slug} link" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"><i class="fa-solid fa-link mr-1"></i>Link</button>
+                                            <button onclick="openEditClientPortalModal('${p.id}')" title="Edit Client Portal" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold"><i class="fa-solid fa-pen mr-1"></i>Edit</button>
                                             <button onclick="switchToClientPortal('${p.collectionPath}', '${p.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Open Portal ▸</button>
                                             <button onclick="deleteClientPortal('${p.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold">Delete</button>
                                         </td>
